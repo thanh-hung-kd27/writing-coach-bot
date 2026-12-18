@@ -11,16 +11,16 @@
 
   const FALLBACK_MODELS = [
     {
-      id: 'google/gemini-3.8-flash',
-      label: 'Gemini 3.8 Flash',
-      provider: 'Google',
-      note: 'Nhanh, thông minh, phản hồi sắc bén và mạch lạc'
-    },
-    {
       id: 'google/gemini-3.5-flash',
       label: 'Gemini 3.5 Flash',
       provider: 'Google',
-      note: 'Ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
+      note: 'Phản hồi siêu nhanh (1–3 giây), thông minh & hỗ trợ công cụ'
+    },
+    {
+      id: 'google/gemini-3.8-flash',
+      label: 'Gemini 3.8 Flash',
+      provider: 'Google',
+      note: 'Lập luận chuyên sâu, phản hồi sắc bén'
     },
     {
       id: 'openai/gpt-5.4-mini',
@@ -43,10 +43,11 @@
       keyPlaceholder: 'AIzaSy...',
       keyHelpUrl: 'https://aistudio.google.com/apikey',
       keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-      defaultModel: 'gemini-3.8-flash',
+      defaultModel: 'gemini-3.5-flash',
       models: [
-        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất · Miễn phí)' },
-        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Nhanh · Ổn định)' },
+        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Siêu nhanh · Miễn phí)' },
+        { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Nhẹ · Cực nhanh)' },
+        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Chuyên sâu)' },
         { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
       ]
     },
@@ -108,7 +109,7 @@
       keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
       keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
       keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-      defaultModel: 'google/gemini-3.8-flash',
+      defaultModel: 'google/gemini-3.5-flash',
       models: FALLBACK_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
     }
   ];
@@ -158,7 +159,7 @@
       name: 'IELTS Writing Coach',
       role: 'Giám khảo & Cố vấn toàn diện Task 1 & Task 2',
       builtin: true,
-      model: 'google/gemini-3.8-flash',
+      model: 'google/gemini-3.5-flash',
       language: 'vi-en',
       instructions:
         'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn trả lời trực diện, tự nhiên và đúng trọng tâm câu hỏi của người dùng như một gia sư/chuyên gia thật.',
@@ -198,7 +199,7 @@
       name: 'Task 1 Data Strategist',
       role: 'Chuyên gia phân tích biểu đồ, bản đồ & quy trình',
       builtin: true,
-      model: 'google/gemini-3.8-flash',
+      model: 'google/gemini-3.5-flash',
       language: 'vi-en',
       instructions:
         'Bạn là chuyên gia IELTS Academic Writing Task 1. Trả lời trực tiếp đúng yêu cầu người dùng; luôn kiểm tra Overview, độ chính xác của số liệu & đơn vị theo đề gốc.',
@@ -243,7 +244,7 @@
     tutor: {
       name: 'Gia sư dẫn dắt từng bước',
       role: 'Hướng dẫn lập dàn ý, triển khai ý và luyện từng đoạn',
-      model: 'google/gemini-3.8-flash',
+      model: 'google/gemini-3.5-flash',
       language: 'vi-en',
       instructions:
         'Bạn là gia sư IELTS Writing tận tâm, trả lời dễ hiểu theo từng bước rõ ràng. Khi người học hỏi ý tưởng hoặc cách viết đoạn, hướng dẫn theo cấu trúc Topic sentence → Explanation → Example → Hedging kèm ví dụ cụ thể.',
@@ -705,10 +706,14 @@
             <div class="agent-msg agent-msg-assistant">
               <div class="agent-msg-head">
                 <span class="agent-msg-author">${esc(msg.agentName || active.name)}</span>
-                <span class="agent-msg-mode">${msg.streaming ? 'Đang phản hồi...' : esc(msg.modeLabel || '')}</span>
+                <span class="agent-msg-mode">${msg.streaming ? esc(msg.statusText || 'Đang phản hồi...') : esc(msg.modeLabel || '')}</span>
               </div>
               ${toolsHtml}
-              <div class="agent-msg-body">${renderSafeMarkdown(msg.content)}</div>
+              <div class="agent-msg-body">${
+                msg.content.trim()
+                  ? renderSafeMarkdown(msg.content)
+                  : `<p class="muted-copy">${esc(msg.statusText || 'Đang phản hồi...')}</p>`
+              }</div>
               ${proposalsHtml}
               ${setupCtaHtml}
               ${noticeHtml}
@@ -771,6 +776,7 @@
         role: 'assistant',
         agentName: active.name,
         content: '',
+        statusText: 'Đang gửi yêu cầu...',
         tools: [],
         proposals: [],
         notice: '',
@@ -828,10 +834,13 @@
 
         const handleEvent = (evt) => {
           if (!evt || typeof evt !== 'object') return;
-          if (evt.type === 'meta') {
+          if (evt.type === 'status' && typeof evt.text === 'string') {
+            assistantMsg.statusText = evt.text;
+          } else if (evt.type === 'meta') {
             assistantMsg.modeLabel = evt.modeLabel || (evt.mode === 'llm' ? evt.model : evt.mode === 'needs-ai' ? 'Cần kết nối AI' : 'Công cụ cục bộ');
             if (evt.notice) assistantMsg.notice = evt.notice;
           } else if (evt.type === 'tool-call') {
+            assistantMsg.statusText = `Đang chạy: ${evt.label || evt.toolName}...`;
             assistantMsg.tools.push({
               toolName: evt.toolName,
               label: evt.label || evt.toolName,
@@ -839,6 +848,7 @@
               summary: 'Đang chạy...'
             });
           } else if (evt.type === 'tool-result') {
+            assistantMsg.statusText = 'Đang tổng hợp câu trả lời...';
             const pending = [...assistantMsg.tools].reverse().find((t) => t.toolName === evt.toolName && !t.done);
             if (pending) {
               pending.done = true;
@@ -852,6 +862,7 @@
               });
             }
           } else if (evt.type === 'text-delta' && typeof evt.text === 'string') {
+            assistantMsg.statusText = 'Đang viết câu trả lời...';
             assistantMsg.content += evt.text;
           } else if (evt.type === 'editor-proposal' && evt.proposal) {
             assistantMsg.proposals.push({ ...evt.proposal, applied: false });

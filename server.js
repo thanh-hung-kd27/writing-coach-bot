@@ -271,6 +271,7 @@ function createAppServer() {
           'Cache-Control': 'no-store, no-transform',
           'X-Accel-Buffering': 'no'
         });
+        if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
         const emit = (eventObj) => {
           if (!res.writableEnded) {

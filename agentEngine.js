@@ -6,16 +6,16 @@ const { findTask1PromptByIdOrText, TASK2_PROMPTS } = require('./public/engine/pr
  */
 const AVAILABLE_MODELS = [
   {
-    id: 'google/gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
-    provider: 'Google',
-    note: 'Nhanh, thông minh, phản hồi sắc bén và mạch lạc'
-  },
-  {
     id: 'google/gemini-3.5-flash',
     label: 'Gemini 3.5 Flash',
     provider: 'Google',
-    note: 'Ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
+    note: 'Phản hồi siêu nhanh (1–3 giây), thông minh & hỗ trợ công cụ'
+  },
+  {
+    id: 'google/gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    provider: 'Google',
+    note: 'Lập luận chuyên sâu, phản hồi sắc bén'
   },
   {
     id: 'openai/gpt-5.4-mini',
@@ -44,10 +44,11 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'AIzaSy...',
     keyHelpUrl: 'https://aistudio.google.com/apikey',
     keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-    defaultModel: 'gemini-3.8-flash',
+    defaultModel: 'gemini-3.5-flash',
     models: [
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất · Miễn phí)' },
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Nhanh · Ổn định)' },
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Siêu nhanh · Miễn phí)' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Nhẹ · Cực nhanh)' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Chuyên sâu)' },
       { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
     ]
   },
@@ -114,7 +115,7 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
     keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
     keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-    defaultModel: 'google/gemini-3.8-flash',
+    defaultModel: 'google/gemini-3.5-flash',
     models: AVAILABLE_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
   }
 ];
@@ -122,7 +123,7 @@ const PROVIDER_CATALOG = [
 const DEFAULT_MODEL_ID =
   AVAILABLE_MODELS.some((m) => m.id === process.env.AI_GATEWAY_MODEL)
     ? process.env.AI_GATEWAY_MODEL
-    : 'google/gemini-3.8-flash';
+    : 'google/gemini-3.5-flash';
 
 const AVAILABLE_TOOLS = [
   {
@@ -744,8 +745,11 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   };
 
   const allTools = {};
+  const hasEssay = Boolean(ctx.essayText && ctx.essayText.trim());
 
-  if (enabled.has('evaluate_essay')) {
+  // Only expose essay-inspection tools when there is actually an essay in the editor;
+  // avoids wasted tool round-trips when the user asks questions on a blank canvas.
+  if (hasEssay && enabled.has('evaluate_essay')) {
     allTools.evaluate_essay = tool({
       description:
         'Chấm bài viết tiếng Anh đang có trong khung soạn thảo theo 4 tiêu chí IELTS (0.0–9.0). Chỉ gọi khi người dùng yêu cầu chấm bài hoặc kiểm tra band điểm bài viết hiện tại.',
@@ -779,7 +783,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
     });
   }
 
-  if (enabled.has('explain_errors')) {
+  if (hasEssay && enabled.has('explain_errors')) {
     allTools.explain_errors = tool({
       description:
         'Trích xuất các lỗi ngữ pháp, từ vựng, liên kết và đáp ứng đề bài từ bài viết trong khung soạn thảo. Chỉ gọi khi người dùng hỏi kiểm tra/sửa lỗi bài đang viết.',
@@ -815,7 +819,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
     });
   }
 
-  if (enabled.has('upgrade_vocabulary')) {
+  if (hasEssay && enabled.has('upgrade_vocabulary')) {
     allTools.upgrade_vocabulary = tool({
       description:
         'Tìm các từ/cụm từ phổ thông cần nâng cấp trong bài viết hiện tại kèm câu gốc và lý do học thuật. Chỉ gọi khi người dùng yêu cầu nâng cấp từ vựng của bài đang viết.',
@@ -838,7 +842,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
     });
   }
 
-  if (enabled.has('rewrite_phd_style')) {
+  if (hasEssay && enabled.has('rewrite_phd_style')) {
     allTools.rewrite_phd_style = tool({
       description:
         'Lấy bản biên tập tham khảo PhD Academic Style của bài viết hiện tại. Chỉ gọi khi người dùng muốn biên tập bài đang viết theo PhD style.',
@@ -1126,6 +1130,19 @@ async function runUnconnectedHandler({ agentConfig, ctx, messages, emit, reason,
 }
 
 /**
+ * Builds fast, low-latency providerOptions so Gemini 3.x thinking models reply in 1–3s
+ * instead of spending 45–60s on unbounded hidden reasoning tokens.
+ */
+function buildFastProviderOptions(provider, modelId) {
+  if (provider !== 'google') return undefined;
+  const id = String(modelId || '').toLowerCase();
+  if (id.includes('3.8') || id.includes('3.7')) {
+    return { google: { thinkingConfig: { thinkingLevel: 'low' } } };
+  }
+  return { google: { thinkingConfig: { thinkingLevel: 'minimal' } } };
+}
+
+/**
  * Tests a user-configured AI provider connection with a minimal 1-word generation check.
  */
 async function testAiConnection(connectionRaw) {
@@ -1143,7 +1160,10 @@ async function testAiConnection(connectionRaw) {
     const result = await generateText({
       model: resolved.modelInstance,
       prompt: 'Reply with OK',
-      maxOutputTokens: 16
+      maxOutputTokens: 16,
+      maxRetries: 0,
+      timeout: 15000,
+      providerOptions: buildFastProviderOptions(resolved.provider, resolved.modelId)
     });
     return {
       ok: true,
@@ -1167,7 +1187,7 @@ async function testAiConnection(connectionRaw) {
  * Executes an AI Agent turn via Vercel AI SDK v7 ToolLoopAgent across ANY connected real LLM
  * (Google Gemini, Groq, Anthropic Claude, OpenAI ChatGPT, OpenRouter, or Vercel AI Gateway).
  */
-async function runAgentStream({ agent: rawAgent, context: rawContext, messages: rawMessages, connection: rawConnection, emit }) {
+async function runAgentStream({ agent: rawAgent, context: rawContext, messages: rawMessages, connection: rawConnection, abortSignal, emit }) {
   const agentConfig = sanitizeAgentConfig(rawAgent);
   const ctx = sanitizeContext(rawContext);
   const messages = sanitizeMessages(rawMessages);
@@ -1195,111 +1215,148 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
   let emittedMeta = false;
   const isUserByok = Boolean(conn.apiKey && conn.provider !== 'auto');
 
-  try {
-    const aiMod = await import('ai');
-    const zodMod = await import('zod');
-    const z = zodMod.z || zodMod.default;
-    const { ToolLoopAgent, isStepCount } = aiMod;
-
-    const sideEffects = [];
-    const tools = buildToolSet({
-      aiMod,
-      z,
-      agentConfig,
-      ctx,
-      onSideEffect: (evt) => {
-        sideEffects.push(evt);
-        emit(evt);
+  // Build candidate model list for fast failover on transient Google 429/503 without 60s sleep
+  const candidates = [resolved];
+  if (resolved.provider === 'google' && !conn.model) {
+    for (const backupId of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash']) {
+      if (backupId !== resolved.modelId) {
+        const backupRes = await resolveLanguageModel({ ...conn, provider: 'google', model: backupId }, agentConfig);
+        if (backupRes) candidates.push(backupRes);
       }
-    });
-
-    const instructions = buildSystemInstructions(agentConfig, ctx);
-    let streamError = null;
-
-    const loopAgent = new ToolLoopAgent({
-      model: resolved.modelInstance,
-      instructions,
-      tools,
-      stopWhen: isStepCount(6),
-      onError: ({ error }) => {
-        streamError = error;
-      }
-    });
-
-    const streamResult = await loopAgent.stream({ messages });
-    const modeTag = `${resolved.providerLabel} · ${resolved.modelId}`;
-
-    for await (const part of streamResult.stream) {
-      if (part.type === 'text-delta' && part.text) {
-        if (!emittedMeta) {
-          emittedMeta = true;
-          emit({
-            type: 'meta',
-            mode: 'llm',
-            provider: resolved.provider,
-            model: resolved.modelId,
-            agentName: agentConfig.name,
-            modeLabel: modeTag
-          });
-        }
-        emittedAnyText = true;
-        emit({ type: 'text-delta', text: part.text });
-      } else if (part.type === 'tool-call') {
-        if (!emittedMeta) {
-          emittedMeta = true;
-          emit({
-            type: 'meta',
-            mode: 'llm',
-            provider: resolved.provider,
-            model: resolved.modelId,
-            agentName: agentConfig.name,
-            modeLabel: modeTag
-          });
-        }
-        emit({
-          type: 'tool-call',
-          toolName: part.toolName,
-          label: getToolLabel(part.toolName)
-        });
-      } else if (part.type === 'tool-result') {
-        emit({
-          type: 'tool-result',
-          toolName: part.toolName,
-          label: getToolLabel(part.toolName),
-          summary: summarizeToolResult(part.toolName, part.output)
-        });
-      } else if (part.type === 'error') {
-        throw part.error || streamError || new Error('LLM stream error');
-      }
-    }
-
-    if (streamError && !emittedAnyText) {
-      throw streamError;
-    }
-    if (!emittedAnyText && sideEffects.length === 0) {
-      throw new Error('Empty response from model');
-    }
-
-    emit({ type: 'done', mode: 'llm', provider: resolved.provider, model: resolved.modelId });
-  } catch (err) {
-    if (!emittedAnyText) {
-      await runUnconnectedHandler({
-        agentConfig,
-        ctx,
-        messages,
-        emit,
-        reason: formatProviderError(err, resolved.providerLabel),
-        explicitProviderError: isUserByok
-      });
-    } else {
-      emit({
-        type: 'done',
-        mode: 'llm',
-        provider: resolved.provider,
-        model: resolved.modelId
-      });
     }
   }
+
+  emit({
+    type: 'status',
+    text: `Đang kết nối ${resolved.providerLabel} (${resolved.modelId})...`
+  });
+
+  let lastErr = null;
+  const aiMod = await import('ai');
+  const zodMod = await import('zod');
+  const z = zodMod.z || zodMod.default;
+  const { ToolLoopAgent, isStepCount } = aiMod;
+
+  const sideEffects = [];
+  const tools = buildToolSet({
+    aiMod,
+    z,
+    agentConfig,
+    ctx,
+    onSideEffect: (evt) => {
+      sideEffects.push(evt);
+      emit(evt);
+    }
+  });
+  const instructions = buildSystemInstructions(agentConfig, ctx);
+
+  for (let i = 0; i < candidates.length; i++) {
+    const activeTarget = candidates[i];
+    if (i > 0) {
+      emit({
+        type: 'status',
+        text: `Đang chuyển nhanh sang ${activeTarget.modelId}...`
+      });
+    }
+
+    try {
+      let streamError = null;
+      const loopAgent = new ToolLoopAgent({
+        model: activeTarget.modelInstance,
+        instructions,
+        tools,
+        stopWhen: isStepCount(5),
+        maxRetries: 0,
+        providerOptions: buildFastProviderOptions(activeTarget.provider, activeTarget.modelId),
+        onError: ({ error }) => {
+          streamError = error;
+        }
+      });
+
+      const streamResult = await loopAgent.stream({
+        messages,
+        abortSignal,
+        timeout: 25000
+      });
+      const modeTag = `${activeTarget.providerLabel} · ${activeTarget.modelId}`;
+
+      for await (const part of streamResult.stream) {
+        if (part.type === 'reasoning-start') {
+          emit({ type: 'status', text: 'Đang phân tích câu hỏi...' });
+        } else if (part.type === 'text-delta' && part.text) {
+          if (!emittedMeta) {
+            emittedMeta = true;
+            emit({
+              type: 'meta',
+              mode: 'llm',
+              provider: activeTarget.provider,
+              model: activeTarget.modelId,
+              agentName: agentConfig.name,
+              modeLabel: modeTag
+            });
+          }
+          emittedAnyText = true;
+          emit({ type: 'text-delta', text: part.text });
+        } else if (part.type === 'tool-call') {
+          if (!emittedMeta) {
+            emittedMeta = true;
+            emit({
+              type: 'meta',
+              mode: 'llm',
+              provider: activeTarget.provider,
+              model: activeTarget.modelId,
+              agentName: agentConfig.name,
+              modeLabel: modeTag
+            });
+          }
+          emit({
+            type: 'tool-call',
+            toolName: part.toolName,
+            label: getToolLabel(part.toolName)
+          });
+        } else if (part.type === 'tool-result') {
+          emit({
+            type: 'tool-result',
+            toolName: part.toolName,
+            label: getToolLabel(part.toolName),
+            summary: summarizeToolResult(part.toolName, part.output)
+          });
+        } else if (part.type === 'error') {
+          throw part.error || streamError || new Error('LLM stream error');
+        }
+      }
+
+      if (streamError && !emittedAnyText) {
+        throw streamError;
+      }
+      if (!emittedAnyText && sideEffects.length === 0) {
+        throw new Error('Empty response from model');
+      }
+
+      emit({ type: 'done', mode: 'llm', provider: activeTarget.provider, model: activeTarget.modelId });
+      return;
+    } catch (err) {
+      if (abortSignal?.aborted || err?.name === 'AbortError') {
+        emit({ type: 'done', mode: 'llm', provider: activeTarget.provider, model: activeTarget.modelId });
+        return;
+      }
+      lastErr = err;
+      if (emittedAnyText) {
+        emit({ type: 'done', mode: 'llm', provider: activeTarget.provider, model: activeTarget.modelId });
+        return;
+      }
+      // Continue immediately to next candidate model if available
+    }
+  }
+
+  await runUnconnectedHandler({
+    agentConfig,
+    ctx,
+    messages,
+    emit,
+    reason: formatProviderError(lastErr, resolved.providerLabel),
+    explicitProviderError: isUserByok
+  });
 }
 
 function getAgentCatalogPayload() {
@@ -1324,6 +1381,7 @@ module.exports = {
   sanitizeAgentConfig,
   sanitizeConnection,
   pickModelForProvider,
+  buildFastProviderOptions,
   resolveLanguageModel,
   executeGenerateOutline,
   testAiConnection,

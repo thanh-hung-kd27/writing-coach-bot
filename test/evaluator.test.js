@@ -22,6 +22,7 @@ const {
   DEFAULT_AGENTS,
   getAgentCatalogPayload,
   sanitizeAgentConfig,
+  buildFastProviderOptions,
   resolveLanguageModel,
   runAgentStream
 } = require('../agentEngine');
@@ -546,53 +547,33 @@ test('Vercel serverless API handlers (/api/prompts, /api/evaluate, /api/export/d
   assert.equal(buf[1], 0x4b);
   assert.ok(buf.toString('utf8').includes('Exact serverless docx export test.'));
 
-  // 4. GET & POST /api/agent stateless Vercel handler
-  const agentHandler = require('../api/agent');
-  const res4 = makeMockRes();
-  await agentHandler({ method: 'GET', url: '/api/agent' }, res4);
-  assert.equal(res4.statusCode, 200);
-  const catalog = JSON.parse(res4.getBody());
+  // 4. GET & POST /api/agent stateless Web Standard ReadableStream Vercel handler
+  const agentMod = await import('../api/agent.mjs');
+  const getRes = await agentMod.GET();
+  assert.equal(getRes.status, 200);
+  const catalog = await getRes.json();
   assert.equal(catalog.tools.length, 6);
   assert.equal(catalog.defaultAgents.length, 3);
 
-  const chunks = [];
-  const res5 = {
-    statusCode: 200,
-    headersSent: false,
-    writableEnded: false,
-    headers: {},
-    setHeader(k, v) {
-      this.headers[k.toLowerCase()] = v;
-    },
-    write(chunk) {
-      this.headersSent = true;
-      chunks.push(String(chunk));
-    },
-    end(chunk) {
-      if (chunk) chunks.push(String(chunk));
-      this.writableEnded = true;
-    }
-  };
-  await agentHandler(
-    {
-      method: 'POST',
-      body: {
-        agent: DEFAULT_AGENTS[0],
-        context: {
-          taskType: 'task1',
-          promptId: TASK1_PROMPTS[0].id,
-          task1SubType: TASK1_PROMPTS[0].subType,
-          prompt: TASK1_PROMPTS[0].prompt,
-          essayText: ''
-        },
-        messages: [{ role: 'user', content: 'Lập dàn ý Task 1 cho đề bài này' }]
-      }
-    },
-    res5
-  );
-  assert.equal(res5.statusCode, 200);
-  const events = chunks
-    .join('')
+  const postReq = new Request('http://localhost/api/agent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      agent: DEFAULT_AGENTS[0],
+      context: {
+        taskType: 'task1',
+        promptId: TASK1_PROMPTS[0].id,
+        task1SubType: TASK1_PROMPTS[0].subType,
+        prompt: TASK1_PROMPTS[0].prompt,
+        essayText: ''
+      },
+      messages: [{ role: 'user', content: 'Lập dàn ý Task 1 cho đề bài này' }]
+    })
+  });
+  const postRes = await agentMod.POST(postReq);
+  assert.equal(postRes.status, 200);
+  assert.ok(postRes.headers.get('content-type').includes('application/x-ndjson'));
+  const events = (await postRes.text())
     .trim()
     .split('\n')
     .map((l) => JSON.parse(l));
@@ -605,6 +586,15 @@ test('AI Agent engine validates custom agent configs, resolves all 6 LLM provide
   assert.equal(catalog.models.length, AVAILABLE_MODELS.length);
   assert.equal(catalog.providers.length, PROVIDER_CATALOG.length);
   assert.equal(catalog.tools.length, AVAILABLE_TOOLS.length);
+
+  // Verify fast thinkingConfig providerOptions for Gemini 3.x models
+  assert.deepEqual(buildFastProviderOptions('google', 'gemini-3.5-flash'), {
+    google: { thinkingConfig: { thinkingLevel: 'minimal' } }
+  });
+  assert.deepEqual(buildFastProviderOptions('google', 'gemini-3.8-flash'), {
+    google: { thinkingConfig: { thinkingLevel: 'low' } }
+  });
+  assert.equal(buildFastProviderOptions('anthropic', 'claude-sonnet-4-6'), undefined);
 
   // Verify every official provider SDK adapter constructs cleanly with a test key (no network call)
   for (const prov of ['google', 'groq', 'anthropic', 'openai', 'openrouter', 'gateway']) {
