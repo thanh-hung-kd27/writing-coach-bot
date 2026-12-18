@@ -6,16 +6,16 @@ const { findTask1PromptByIdOrText, TASK2_PROMPTS } = require('./public/engine/pr
  */
 const AVAILABLE_MODELS = [
   {
-    id: 'google/gemini-2.5-flash',
-    label: 'Gemini 2.5 Flash',
-    provider: 'Google',
-    note: 'Nhanh, thông minh, tối ưu hội thoại & gọi công cụ'
-  },
-  {
     id: 'google/gemini-3.8-flash',
     label: 'Gemini 3.8 Flash',
     provider: 'Google',
-    note: 'Thế hệ mới, phản hồi sắc bén và mạch lạc'
+    note: 'Nhanh, thông minh, phản hồi sắc bén và mạch lạc'
+  },
+  {
+    id: 'google/gemini-3.5-flash',
+    label: 'Gemini 3.5 Flash',
+    provider: 'Google',
+    note: 'Ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
   },
   {
     id: 'openai/gpt-5.4-mini',
@@ -44,11 +44,11 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'AIzaSy...',
     keyHelpUrl: 'https://aistudio.google.com/apikey',
     keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: 'gemini-3.8-flash',
     models: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Nhanh · Miễn phí)' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Chuyên sâu)' },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất)' }
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất · Miễn phí)' },
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Nhanh · Ổn định)' },
+      { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
     ]
   },
   {
@@ -114,7 +114,7 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
     keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
     keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-    defaultModel: 'google/gemini-2.5-flash',
+    defaultModel: 'google/gemini-3.8-flash',
     models: AVAILABLE_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
   }
 ];
@@ -122,7 +122,7 @@ const PROVIDER_CATALOG = [
 const DEFAULT_MODEL_ID =
   AVAILABLE_MODELS.some((m) => m.id === process.env.AI_GATEWAY_MODEL)
     ? process.env.AI_GATEWAY_MODEL
-    : 'google/gemini-2.5-flash';
+    : 'google/gemini-3.8-flash';
 
 const AVAILABLE_TOOLS = [
   {
@@ -328,7 +328,9 @@ function pickModelForProvider(provider, requestedModel, agentModel) {
     return AVAILABLE_MODELS.some((m) => m.id === pref) ? pref : fallbackModel;
   }
   if (provider === 'google') {
-    if (pref.startsWith('google/')) return pref.slice('google/'.length);
+    if (pref.startsWith('google/') && pref !== 'google/gemini-2.5-flash') {
+      return pref.slice('google/'.length);
+    }
     return fallbackModel;
   }
   if (provider === 'openai') {

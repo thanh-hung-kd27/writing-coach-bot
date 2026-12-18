@@ -11,16 +11,16 @@
 
   const FALLBACK_MODELS = [
     {
-      id: 'google/gemini-2.5-flash',
-      label: 'Gemini 2.5 Flash',
-      provider: 'Google',
-      note: 'Nhanh, thông minh, tối ưu hội thoại & gọi công cụ'
-    },
-    {
       id: 'google/gemini-3.8-flash',
       label: 'Gemini 3.8 Flash',
       provider: 'Google',
-      note: 'Thế hệ mới, phản hồi sắc bén và mạch lạc'
+      note: 'Nhanh, thông minh, phản hồi sắc bén và mạch lạc'
+    },
+    {
+      id: 'google/gemini-3.5-flash',
+      label: 'Gemini 3.5 Flash',
+      provider: 'Google',
+      note: 'Ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
     },
     {
       id: 'openai/gpt-5.4-mini',
@@ -43,11 +43,11 @@
       keyPlaceholder: 'AIzaSy...',
       keyHelpUrl: 'https://aistudio.google.com/apikey',
       keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-      defaultModel: 'gemini-2.5-flash',
+      defaultModel: 'gemini-3.8-flash',
       models: [
-        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Nhanh · Miễn phí)' },
-        { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Chuyên sâu)' },
-        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất)' }
+        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất · Miễn phí)' },
+        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Nhanh · Ổn định)' },
+        { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
       ]
     },
     {
@@ -108,7 +108,7 @@
       keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
       keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
       keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-      defaultModel: 'google/gemini-2.5-flash',
+      defaultModel: 'google/gemini-3.8-flash',
       models: FALLBACK_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
     }
   ];
@@ -158,7 +158,7 @@
       name: 'IELTS Writing Coach',
       role: 'Giám khảo & Cố vấn toàn diện Task 1 & Task 2',
       builtin: true,
-      model: 'google/gemini-2.5-flash',
+      model: 'google/gemini-3.8-flash',
       language: 'vi-en',
       instructions:
         'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn trả lời trực diện, tự nhiên và đúng trọng tâm câu hỏi của người dùng như một gia sư/chuyên gia thật.',
@@ -198,7 +198,7 @@
       name: 'Task 1 Data Strategist',
       role: 'Chuyên gia phân tích biểu đồ, bản đồ & quy trình',
       builtin: true,
-      model: 'google/gemini-2.5-flash',
+      model: 'google/gemini-3.8-flash',
       language: 'vi-en',
       instructions:
         'Bạn là chuyên gia IELTS Academic Writing Task 1. Trả lời trực tiếp đúng yêu cầu người dùng; luôn kiểm tra Overview, độ chính xác của số liệu & đơn vị theo đề gốc.',
@@ -243,7 +243,7 @@
     tutor: {
       name: 'Gia sư dẫn dắt từng bước',
       role: 'Hướng dẫn lập dàn ý, triển khai ý và luyện từng đoạn',
-      model: 'google/gemini-2.5-flash',
+      model: 'google/gemini-3.8-flash',
       language: 'vi-en',
       instructions:
         'Bạn là gia sư IELTS Writing tận tâm, trả lời dễ hiểu theo từng bước rõ ràng. Khi người học hỏi ý tưởng hoặc cách viết đoạn, hướng dẫn theo cấu trúc Topic sentence → Explanation → Example → Hedging kèm ví dụ cụ thể.',

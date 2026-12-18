@@ -295,7 +295,7 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     const agentMetaRes = await fetch(`${baseUrl}/api/agent`);
     assert.equal(agentMetaRes.status, 200);
     const agentMeta = await agentMetaRes.json();
-    assert.ok(agentMeta.models.some((m) => m.id === 'google/gemini-2.5-flash'));
+    assert.ok(agentMeta.models.some((m) => m.id === 'google/gemini-3.8-flash'));
     assert.ok(agentMeta.providers.some((p) => p.id === 'google'));
     assert.ok(agentMeta.providers.some((p) => p.id === 'anthropic'));
     assert.ok(agentMeta.providers.some((p) => p.id === 'openai'));
