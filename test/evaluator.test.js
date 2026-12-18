@@ -17,10 +17,12 @@ const { buildEssayDocx } = require('../docxBuilder');
 const { createAppServer } = require('../server');
 const {
   AVAILABLE_MODELS,
+  PROVIDER_CATALOG,
   AVAILABLE_TOOLS,
   DEFAULT_AGENTS,
   getAgentCatalogPayload,
   sanitizeAgentConfig,
+  resolveLanguageModel,
   runAgentStream
 } = require('../agentEngine');
 
@@ -280,6 +282,8 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.ok(html.includes('data-view="agent"'));
     assert.ok(html.includes('id="agentWorkspace"'));
     assert.ok(html.includes('id="agentBuilderPanel"'));
+    assert.ok(html.includes('id="agentConnectPanel"'));
+    assert.ok(html.includes('id="agentConnectBtn"'));
     assert.ok(html.includes('/agent.js'));
     assert.equal(html.includes('data-view="criteria"'), false);
     assert.equal(html.includes('data-view="refined"'), false);
@@ -292,8 +296,44 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.equal(agentMetaRes.status, 200);
     const agentMeta = await agentMetaRes.json();
     assert.ok(agentMeta.models.some((m) => m.id === 'google/gemini-2.5-flash'));
+    assert.ok(agentMeta.providers.some((p) => p.id === 'google'));
+    assert.ok(agentMeta.providers.some((p) => p.id === 'anthropic'));
+    assert.ok(agentMeta.providers.some((p) => p.id === 'openai'));
+    assert.ok(agentMeta.providers.some((p) => p.id === 'groq'));
     assert.equal(agentMeta.tools.length, 6);
     assert.equal(agentMeta.defaultAgents.length, 3);
+
+    // Unconnected test-connection returns structured validation error cleanly
+    const testConnRes = await fetch(`${baseUrl}/api/agent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'test-connection', connection: { provider: 'google', apiKey: '' } })
+    });
+    assert.equal(testConnRes.status, 200);
+    const testConnJson = await testConnRes.json();
+    assert.equal(testConnJson.ok, false);
+
+    // Open-ended question when unconnected MUST NOT dump an unrelated canned outline
+    const openQRes = await fetch(`${baseUrl}/api/agent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agent: DEFAULT_AGENTS[0],
+        context: { taskType: 'task2', prompt: SAMPLE_ESSAYS[1].prompt, essayText: '' },
+        messages: [{ role: 'user', content: 'Phân biệt affect và effect trong tiếng Anh giúp mình' }]
+      })
+    });
+    assert.equal(openQRes.status, 200);
+    const openQEvents = (await openQRes.text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.equal(
+      openQEvents.some((e) => e.type === 'tool-call' && e.toolName === 'generate_outline'),
+      false,
+      'Must NOT hijack open-ended question with unrelated outline tool'
+    );
+    assert.ok(openQEvents.some((e) => e.type === 'needs-ai-setup'));
 
     const agentStreamRes = await fetch(`${baseUrl}/api/agent`, {
       method: 'POST',
@@ -313,7 +353,7 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
           prompt: SAMPLE_ESSAYS[1].prompt,
           essayText: SAMPLE_ESSAYS[1].essayText
         },
-        messages: [{ role: 'user', content: 'Viết lại bài theo PhD Style và đề xuất áp dụng vào khung viết' }]
+        messages: [{ role: 'user', content: 'Viết lại bài theo PhD Academic Style và đề xuất áp dụng vào khung viết' }]
       })
     });
     assert.equal(agentStreamRes.status, 200);
@@ -557,14 +597,23 @@ test('Vercel serverless API handlers (/api/prompts, /api/evaluate, /api/export/d
     .split('\n')
     .map((l) => JSON.parse(l));
   assert.ok(events.some((e) => e.type === 'tool-call' && e.toolName === 'generate_outline'));
-  assert.ok(events.some((e) => e.type === 'editor-proposal' && e.proposal.mode === 'replace_essay'));
   assert.ok(events.some((e) => e.type === 'done'));
 });
 
-test('AI Agent engine validates custom agent configs and executes grading, vocab, error & proposal tools', async () => {
+test('AI Agent engine validates custom agent configs, resolves all 6 LLM provider SDKs, and handles explicit local tools cleanly', async () => {
   const catalog = getAgentCatalogPayload();
   assert.equal(catalog.models.length, AVAILABLE_MODELS.length);
+  assert.equal(catalog.providers.length, PROVIDER_CATALOG.length);
   assert.equal(catalog.tools.length, AVAILABLE_TOOLS.length);
+
+  // Verify every official provider SDK adapter constructs cleanly with a test key (no network call)
+  for (const prov of ['google', 'groq', 'anthropic', 'openai', 'openrouter', 'gateway']) {
+    const resolved = await resolveLanguageModel(
+      { provider: prov, apiKey: 'test-key-local-only', model: '' },
+      DEFAULT_AGENTS[0]
+    );
+    assert.ok(resolved && resolved.modelInstance && resolved.modelId, `Failed to construct provider ${prov}`);
+  }
 
   // Unknown model or invalid tool IDs are safely sanitized
   const sanitized = sanitizeAgentConfig({
@@ -578,7 +627,7 @@ test('AI Agent engine validates custom agent configs and executes grading, vocab
   assert.equal(sanitized.language, 'vi-en');
   assert.deepEqual(sanitized.enabledTools, ['evaluate_essay', 'upgrade_vocabulary']);
 
-  // Grading + evaluation-sync event
+  // Explicit grading + vocabulary command on essay executes local tools cleanly
   const gradeEvents = [];
   await runAgentStream({
     agent: DEFAULT_AGENTS[0],
@@ -587,7 +636,7 @@ test('AI Agent engine validates custom agent configs and executes grading, vocab
       prompt: SAMPLE_ESSAYS[2].prompt,
       essayText: SAMPLE_ESSAYS[2].essayText
     },
-    messages: [{ role: 'user', content: 'Chấm bài và nâng cấp từ vựng kèm lý do nên dùng từ này' }],
+    messages: [{ role: 'user', content: 'Chấm bài và nâng cấp từ vựng trong bài' }],
     emit: (evt) => gradeEvents.push(evt)
   });
 

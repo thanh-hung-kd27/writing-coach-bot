@@ -1,4 +1,4 @@
-const { getAgentCatalogPayload, runAgentStream } = require('../agentEngine');
+const { getAgentCatalogPayload, runAgentStream, testAiConnection } = require('../agentEngine');
 
 function readJsonBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
@@ -49,6 +49,16 @@ module.exports = async (req, res) => {
 
   try {
     const body = await readJsonBody(req);
+
+    if (body.action === 'test-connection') {
+      const result = await testAiConnection(body.connection);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(result));
+      return;
+    }
+
     const messages = Array.isArray(body.messages) ? body.messages : [];
     if (!messages.length) {
       res.statusCode = 400;
@@ -72,6 +82,7 @@ module.exports = async (req, res) => {
       agent: body.agent,
       context: body.context,
       messages,
+      connection: body.connection,
       emit
     });
 

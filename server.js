@@ -25,7 +25,7 @@ function getEvaluator() {
 
 const { TASK1_TYPES, TASK2_PROMPTS, getTask1Prompts } = require(PROMPT_BANK_ENGINE_PATH);
 const { buildEssayDocx } = require('./docxBuilder');
-const { getAgentCatalogPayload, runAgentStream } = require('./agentEngine');
+const { getAgentCatalogPayload, runAgentStream, testAiConnection } = require('./agentEngine');
 
 const PORT = Number(process.env.PORT) || 3050;
 const HOST = '127.0.0.1';
@@ -255,6 +255,12 @@ function createAppServer() {
 
       if (req.method === 'POST' && pathname === '/api/agent') {
         const body = await readBody(req);
+
+        if (body.action === 'test-connection') {
+          const result = await testAiConnection(body.connection);
+          return sendJson(res, 200, result);
+        }
+
         const messages = Array.isArray(body.messages) ? body.messages : [];
         if (!messages.length) {
           return sendJson(res, 400, { error: 'Vui lòng nhập nội dung yêu cầu cho AI Agent.' });
@@ -276,6 +282,7 @@ function createAppServer() {
           agent: body.agent,
           context: body.context,
           messages,
+          connection: body.connection,
           emit
         });
 

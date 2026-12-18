@@ -3,14 +3,13 @@ const { findTask1PromptByIdOrText, TASK2_PROMPTS } = require('./public/engine/pr
 
 /**
  * Verified live Vercel AI Gateway language models (fetched from /v1/models).
- * All support tool calling, reasoning, and structured responses.
  */
 const AVAILABLE_MODELS = [
   {
     id: 'google/gemini-2.5-flash',
     label: 'Gemini 2.5 Flash',
     provider: 'Google',
-    note: 'Nhanh, ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
+    note: 'Nhanh, thông minh, tối ưu hội thoại & gọi công cụ'
   },
   {
     id: 'google/gemini-3.8-flash',
@@ -22,13 +21,101 @@ const AVAILABLE_MODELS = [
     id: 'openai/gpt-5.4-mini',
     label: 'GPT-5.4 mini',
     provider: 'OpenAI',
-    note: 'Lập luận logic chặt chẽ, theo sát hướng dẫn hệ thống'
+    note: 'Lập luận logic chặt chẽ theo phong cách ChatGPT'
   },
   {
     id: 'anthropic/claude-sonnet-5.5',
     label: 'Claude Sonnet 5.5',
     provider: 'Anthropic',
-    note: 'Văn phong học thuật tiếng Anh tự nhiên và tinh tế bậc cao'
+    note: 'Diễn đạt tự nhiên, phân tích sâu như Claude'
+  }
+];
+
+/**
+ * Direct BYOK / Server-env providers (official @ai-sdk/* adapters).
+ * Users can use FREE Google Gemini or FREE Groq keys immediately without a credit card,
+ * or connect OpenAI (ChatGPT), Anthropic (Claude), OpenRouter, or Vercel AI Gateway.
+ */
+const PROVIDER_CATALOG = [
+  {
+    id: 'google',
+    label: 'Google Gemini (Miễn phí)',
+    badge: 'Khuyên dùng · Không cần thẻ',
+    keyPlaceholder: 'AIzaSy...',
+    keyHelpUrl: 'https://aistudio.google.com/apikey',
+    keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
+    defaultModel: 'gemini-2.5-flash',
+    models: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Nhanh · Miễn phí)' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Chuyên sâu)' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất)' }
+    ]
+  },
+  {
+    id: 'groq',
+    label: 'Groq (Miễn phí · Siêu nhanh)',
+    badge: 'Miễn phí · Không cần thẻ',
+    keyPlaceholder: 'gsk_...',
+    keyHelpUrl: 'https://console.groq.com/keys',
+    keyHelpLabel: 'Lấy Groq API Key miễn phí tại Groq Console',
+    defaultModel: 'llama-3.3-70b-versatile',
+    models: [
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Đa năng)' },
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Lập luận mạnh)' }
+    ]
+  },
+  {
+    id: 'anthropic',
+    label: 'Anthropic Claude',
+    badge: 'Claude trực tiếp',
+    keyPlaceholder: 'sk-ant-...',
+    keyHelpUrl: 'https://console.anthropic.com/settings/keys',
+    keyHelpLabel: 'Lấy Anthropic API Key',
+    defaultModel: 'claude-sonnet-4-6',
+    models: [
+      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+      { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (Nhanh)' }
+    ]
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI (ChatGPT)',
+    badge: 'ChatGPT trực tiếp',
+    keyPlaceholder: 'sk-...',
+    keyHelpUrl: 'https://platform.openai.com/api-keys',
+    keyHelpLabel: 'Lấy OpenAI API Key',
+    defaultModel: 'gpt-5.4-mini',
+    models: [
+      { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini (Nhanh)' },
+      { id: 'gpt-5.4', label: 'GPT-5.4 (Mạnh nhất)' },
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' }
+    ]
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (Claude / GPT / Free)',
+    badge: 'Nhiều model 1 key',
+    keyPlaceholder: 'sk-or-v1-...',
+    keyHelpUrl: 'https://openrouter.ai/keys',
+    keyHelpLabel: 'Lấy OpenRouter API Key',
+    defaultModel: 'anthropic/claude-sonnet-4.5',
+    models: [
+      { id: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5 (qua OpenRouter)' },
+      { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini (qua OpenRouter)' },
+      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (qua OpenRouter)' },
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Miễn phí)' }
+    ]
+  },
+  {
+    id: 'gateway',
+    label: 'Vercel AI Gateway',
+    badge: 'OIDC / Gateway Key',
+    keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
+    keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
+    keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
+    defaultModel: 'google/gemini-2.5-flash',
+    models: AVAILABLE_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
   }
 ];
 
@@ -48,19 +135,19 @@ const AVAILABLE_TOOLS = [
     id: 'generate_outline',
     label: 'Lập dàn ý Task 1 / Task 2',
     shortLabel: 'Lập dàn ý',
-    description: 'Xây dựng dàn ý chuẩn khảo thí bám sát đề bài (và số liệu gốc nếu là Task 1).'
+    description: 'Lấy khung bố cục & số liệu gốc Task 1 để xây dựng dàn ý bám sát đề bài.'
   },
   {
     id: 'explain_errors',
     label: 'Bóc tách & giải thích lỗi',
     shortLabel: 'Bóc tách lỗi',
-    description: 'Trích dẫn lỗi gốc trong bài, phân tích vì sao mất điểm và gợi ý cách sửa tự nhiên.'
+    description: 'Trích dẫn lỗi gốc trong bài viết hiện tại, lý do mất điểm và gợi ý sửa tự nhiên.'
   },
   {
     id: 'upgrade_vocabulary',
     label: 'Nâng cấp từ vựng + lý do dùng từ',
     shortLabel: 'Nâng cấp từ vựng',
-    description: 'Đề xuất collocation & từ học thuật thay thế ngay trên câu gốc, giải thích rõ lý do nên dùng từ này.'
+    description: 'Đề xuất collocation & từ học thuật thay thế ngay trên câu gốc kèm lý do.'
   },
   {
     id: 'rewrite_phd_style',
@@ -72,7 +159,7 @@ const AVAILABLE_TOOLS = [
     id: 'propose_editor_edit',
     label: 'Đề xuất sửa trực tiếp vào khung viết',
     shortLabel: 'Đề xuất sửa bài',
-    description: 'Tạo thẻ chỉnh sửa để người dùng duyệt và nhấn 1 nút áp dụng ngay vào khung soạn thảo bên trái.'
+    description: 'Tạo thẻ xem trước để người dùng nhấn 1 nút áp dụng ngay vào khung viết bên trái.'
   }
 ];
 
@@ -85,7 +172,7 @@ const DEFAULT_AGENTS = [
     model: DEFAULT_MODEL_ID,
     language: 'vi-en',
     instructions:
-      'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn bám sát đề bài, bài viết thực tế của người học và các công cụ khảo thí. Không bơm điểm lịch sự, không viết văn mẫu sáo rỗng. Khi góp ý từ vựng luôn trích câu gốc và nêu rõ lý do nên dùng từ đó; khi sửa đoạn/bài hãy dùng công cụ propose_editor_edit để người học duyệt áp dụng trực tiếp.',
+      'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn trả lời trực diện, tự nhiên và đúng trọng tâm câu hỏi của người dùng như một gia sư/chuyên gia thật. Không bơm điểm lịch sự, không nói chung chung sáo rỗng. Khi giải thích từ vựng hoặc ngữ pháp hãy cho ví dụ cụ thể gắn trực tiếp với câu hỏi hoặc bài viết của người dùng.',
     enabledTools: [
       'evaluate_essay',
       'generate_outline',
@@ -95,10 +182,10 @@ const DEFAULT_AGENTS = [
       'propose_editor_edit'
     ],
     starters: [
-      'Lập dàn ý chi tiết bám sát đề bài này',
-      'Chấm và chỉ ra 3 điểm yếu đang kéo tụt band',
-      'Nâng cấp từ vựng trong bài kèm lý do nên dùng từng từ',
-      'Viết lại bài theo PhD Academic Style và đề xuất áp dụng'
+      'Giải thích cách dùng hedging để đạt Band 8+ trong Task 2 kèm 3 ví dụ',
+      'Lập dàn ý chi tiết bám sát đề bài hiện tại',
+      'Chấm bài đang viết và chỉ ra 3 điểm yếu kéo tụt band',
+      'Nâng cấp từ vựng trong bài kèm lý do nên dùng từng từ'
     ]
   },
   {
@@ -109,17 +196,12 @@ const DEFAULT_AGENTS = [
     model: 'anthropic/claude-sonnet-5.5',
     language: 'vi-en',
     instructions:
-      'Bạn là biên tập viên học thuật bậc Tiến sĩ (PhD Academic Writing Editor). Tập trung nâng tầm diễn đạt dựa trên đúng ý tưởng gốc: danh từ hóa tự nhiên (nominalisation), collocation học thuật chuẩn xác, hedging (tend to, is likely to, arguably), và đa dạng hóa cấu trúc mệnh đề phức. Luôn giải thích ngắn gọn lý do học thuật cho từng từ thay thế và tạo thẻ đề xuất sửa vào khung viết khi biên tập.',
-    enabledTools: [
-      'evaluate_essay',
-      'upgrade_vocabulary',
-      'rewrite_phd_style',
-      'propose_editor_edit'
-    ],
+      'Bạn là biên tập viên học thuật bậc Tiến sĩ (PhD Academic Writing Editor). Trả lời đúng câu hỏi người dùng đặt ra với tư duy học thuật sắc bén: danh từ hóa tự nhiên (nominalisation), collocation học thuật chuẩn xác, hedging và đa dạng cấu trúc mệnh đề phức. Luôn giải thích rõ lý do học thuật của từng lựa chọn từ vựng.',
+    enabledTools: ['evaluate_essay', 'upgrade_vocabulary', 'rewrite_phd_style', 'propose_editor_edit'],
     starters: [
       'Biên tập lại bài viết hiện tại theo PhD Academic Style',
-      'Phân tích các từ vựng phổ thông cần nâng cấp và lý do',
-      'Cải thiện sắc thái lập luận (hedging) và đề xuất chèn vào bài'
+      'So sánh 3 cách diễn đạt câu luận điểm theo văn phong học thuật bậc cao',
+      'Phân tích các từ phổ thông trong bài cần nâng cấp và lý do dùng từ mới'
     ]
   },
   {
@@ -130,17 +212,12 @@ const DEFAULT_AGENTS = [
     model: DEFAULT_MODEL_ID,
     language: 'vi-en',
     instructions:
-      'Bạn là chuyên gia IELTS Academic Writing Task 1. Luôn kiểm tra Overview (xu hướng/đặc điểm nổi bật không chèn số liệu vụn), đối chiếu độ chính xác của số liệu & đơn vị theo đề gốc, tối ưu cách nhóm dữ liệu so sánh (hoặc trình tự nhân–quả cho Process/Map), và chỉ rõ lỗi diễn đạt ngôn ngữ miêu tả xu hướng.',
-    enabledTools: [
-      'evaluate_essay',
-      'generate_outline',
-      'explain_errors',
-      'propose_editor_edit'
-    ],
+      'Bạn là chuyên gia IELTS Academic Writing Task 1. Trả lời trực tiếp đúng yêu cầu người dùng; khi phân tích đề/bài Task 1 luôn kiểm tra Overview, độ chính xác của số liệu & đơn vị theo đề gốc, chiến lược nhóm dữ liệu so sánh hoặc trình tự nhân–quả.',
+    enabledTools: ['evaluate_essay', 'generate_outline', 'explain_errors', 'propose_editor_edit'],
     starters: [
-      'Lập dàn ý Overview + cách nhóm số liệu cho đề Task 1 này',
-      'Kiểm tra xem bài viết đã đủ số liệu & xu hướng chính chưa',
-      'Viết giúp câu Overview sắc nét và đề xuất chèn vào khung viết'
+      'Viết giúp câu Overview sắc nét cho đề Task 1 hiện tại',
+      'Nên nhóm số liệu Body 1 và Body 2 như thế nào cho đề này?',
+      'Kiểm tra bài viết xem có sai số liệu hay thiếu xu hướng chính không'
     ]
   }
 ];
@@ -150,14 +227,29 @@ function getToolLabel(toolName) {
   return found ? found.shortLabel : toolName;
 }
 
-function getGatewayAuthStatus() {
+function getServerAiStatus() {
   if (String(process.env.AI_GATEWAY_API_KEY || '').trim()) {
-    return { configured: true, method: 'api-key', label: 'AI Gateway (API Key)' };
+    return { configured: true, provider: 'gateway', method: 'api-key', label: 'Vercel AI Gateway (Server Key)' };
+  }
+  if (String(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim()) {
+    return { configured: true, provider: 'google', method: 'server-env', label: 'Google Gemini (Server)' };
+  }
+  if (String(process.env.ANTHROPIC_API_KEY || '').trim()) {
+    return { configured: true, provider: 'anthropic', method: 'server-env', label: 'Anthropic Claude (Server)' };
+  }
+  if (String(process.env.OPENAI_API_KEY || '').trim()) {
+    return { configured: true, provider: 'openai', method: 'server-env', label: 'OpenAI ChatGPT (Server)' };
+  }
+  if (String(process.env.GROQ_API_KEY || '').trim()) {
+    return { configured: true, provider: 'groq', method: 'server-env', label: 'Groq LLM (Server)' };
+  }
+  if (String(process.env.OPENROUTER_API_KEY || '').trim()) {
+    return { configured: true, provider: 'openrouter', method: 'server-env', label: 'OpenRouter (Server)' };
   }
   if (String(process.env.VERCEL_OIDC_TOKEN || '').trim() || process.env.VERCEL === '1') {
-    return { configured: true, method: 'oidc', label: 'Vercel AI Gateway (OIDC)' };
+    return { configured: true, provider: 'gateway', method: 'oidc', label: 'Vercel AI Gateway (OIDC)' };
   }
-  return { configured: false, method: 'local-only', label: 'Chế độ cục bộ miễn phí' };
+  return { configured: false, provider: 'none', method: 'unconfigured', label: 'Chưa kết nối AI' };
 }
 
 function resolveModelId(requested) {
@@ -184,6 +276,19 @@ function sanitizeAgentConfig(raw) {
   };
 }
 
+function sanitizeConnection(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { provider: 'auto', apiKey: '', model: '' };
+  }
+  const allowedProviders = new Set(['auto', 'google', 'groq', 'anthropic', 'openai', 'openrouter', 'gateway']);
+  const provider = allowedProviders.has(raw.provider) ? raw.provider : 'auto';
+  return {
+    provider,
+    apiKey: String(raw.apiKey || '').trim().slice(0, 300),
+    model: String(raw.model || '').trim().slice(0, 120)
+  };
+}
+
 function sanitizeContext(raw) {
   const ctx = raw && typeof raw === 'object' ? raw : {};
   return {
@@ -200,12 +305,173 @@ function sanitizeMessages(rawMessages) {
   if (!Array.isArray(rawMessages)) return [];
   return rawMessages
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-    .slice(-16)
+    .slice(-20)
     .map((m) => ({
       role: m.role,
-      content: m.content.trim().slice(0, 6000)
+      content: m.content.trim().slice(0, 8000)
     }))
     .filter((m) => m.content.length > 0);
+}
+
+/**
+ * Maps an agent's preferred model or user-chosen connection model to the target provider's exact SDK model ID.
+ */
+function pickModelForProvider(provider, requestedModel, agentModel) {
+  const explicit = String(requestedModel || '').trim();
+  if (explicit) return explicit;
+
+  const pref = String(agentModel || '').trim();
+  const catalogEntry = PROVIDER_CATALOG.find((p) => p.id === provider);
+  const fallbackModel = catalogEntry ? catalogEntry.defaultModel : DEFAULT_MODEL_ID;
+
+  if (provider === 'gateway') {
+    return AVAILABLE_MODELS.some((m) => m.id === pref) ? pref : fallbackModel;
+  }
+  if (provider === 'google') {
+    if (pref.startsWith('google/')) return pref.slice('google/'.length);
+    return fallbackModel;
+  }
+  if (provider === 'openai') {
+    if (pref.startsWith('openai/')) return pref.slice('openai/'.length);
+    return fallbackModel;
+  }
+  if (provider === 'anthropic') {
+    if (pref === 'anthropic/claude-sonnet-5.5') return 'claude-sonnet-5-5';
+    if (pref.startsWith('anthropic/')) return pref.slice('anthropic/'.length).replace(/\./g, '-');
+    return fallbackModel;
+  }
+  if (provider === 'openrouter') {
+    if (pref === 'anthropic/claude-sonnet-5.5') return 'anthropic/claude-sonnet-4.5';
+    if (pref.includes('/')) return pref;
+    return fallbackModel;
+  }
+  return fallbackModel;
+}
+
+/**
+ * Resolves the concrete AI SDK v7 LanguageModel instance across all supported providers.
+ * Returns null if no provider credentials are available at all.
+ */
+async function resolveLanguageModel(connectionRaw, agentConfig) {
+  const conn = sanitizeConnection(connectionRaw);
+
+  // Determine active provider + key (user browser BYOK first, then server env vars, then Vercel OIDC)
+  let provider = conn.provider;
+  let apiKey = conn.apiKey;
+  let explicitModel = conn.model;
+
+  if (provider === 'auto') {
+    const serverStatus = getServerAiStatus();
+    if (!serverStatus.configured) return null;
+    provider = serverStatus.provider;
+    if (provider === 'google') apiKey = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim();
+    else if (provider === 'anthropic') apiKey = String(process.env.ANTHROPIC_API_KEY || '').trim();
+    else if (provider === 'openai') apiKey = String(process.env.OPENAI_API_KEY || '').trim();
+    else if (provider === 'groq') apiKey = String(process.env.GROQ_API_KEY || '').trim();
+    else if (provider === 'openrouter') apiKey = String(process.env.OPENROUTER_API_KEY || '').trim();
+    else if (provider === 'gateway') apiKey = String(process.env.AI_GATEWAY_API_KEY || '').trim();
+  } else if (!apiKey) {
+    // User chose a specific provider without typing a browser key — allow server env fallback for that provider
+    if (provider === 'google') apiKey = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim();
+    else if (provider === 'anthropic') apiKey = String(process.env.ANTHROPIC_API_KEY || '').trim();
+    else if (provider === 'openai') apiKey = String(process.env.OPENAI_API_KEY || '').trim();
+    else if (provider === 'groq') apiKey = String(process.env.GROQ_API_KEY || '').trim();
+    else if (provider === 'openrouter') apiKey = String(process.env.OPENROUTER_API_KEY || '').trim();
+    else if (provider === 'gateway') apiKey = String(process.env.AI_GATEWAY_API_KEY || '').trim();
+  }
+
+  const modelId = pickModelForProvider(provider, explicitModel, agentConfig?.model);
+
+  if (provider === 'google') {
+    if (!apiKey) return null;
+    const { createGoogleGenerativeAI } = await import('@ai-sdk/google');
+    const google = createGoogleGenerativeAI({ apiKey });
+    return {
+      provider: 'google',
+      providerLabel: 'Google Gemini',
+      modelId,
+      modelInstance: google(modelId)
+    };
+  }
+
+  if (provider === 'openai') {
+    if (!apiKey) return null;
+    const { createOpenAI } = await import('@ai-sdk/openai');
+    const openai = createOpenAI({ apiKey });
+    return {
+      provider: 'openai',
+      providerLabel: 'OpenAI ChatGPT',
+      modelId,
+      modelInstance: openai(modelId)
+    };
+  }
+
+  if (provider === 'anthropic') {
+    if (!apiKey) return null;
+    const { createAnthropic } = await import('@ai-sdk/anthropic');
+    const anthropic = createAnthropic({ apiKey });
+    return {
+      provider: 'anthropic',
+      providerLabel: 'Anthropic Claude',
+      modelId,
+      modelInstance: anthropic(modelId)
+    };
+  }
+
+  if (provider === 'groq') {
+    if (!apiKey) return null;
+    const { createGroq } = await import('@ai-sdk/groq');
+    const groq = createGroq({ apiKey });
+    return {
+      provider: 'groq',
+      providerLabel: 'Groq',
+      modelId,
+      modelInstance: groq(modelId)
+    };
+  }
+
+  if (provider === 'openrouter') {
+    if (!apiKey) return null;
+    const { createOpenAICompatible } = await import('@ai-sdk/openai-compatible');
+    const openrouter = createOpenAICompatible({
+      name: 'openrouter',
+      baseURL: 'https://openrouter.ai/api/v1',
+      apiKey,
+      headers: {
+        'HTTP-Referer': 'https://ielts-writing-coach-bot.vercel.app',
+        'X-Title': 'IELTS Writing Examiner'
+      }
+    });
+    return {
+      provider: 'openrouter',
+      providerLabel: 'OpenRouter',
+      modelId,
+      modelInstance: openrouter(modelId)
+    };
+  }
+
+  if (provider === 'gateway') {
+    const hasOidc = Boolean(String(process.env.VERCEL_OIDC_TOKEN || '').trim() || process.env.VERCEL === '1');
+    if (!apiKey && !hasOidc) return null;
+    if (apiKey) {
+      const { createGateway } = await import('@ai-sdk/gateway');
+      const gw = createGateway({ apiKey });
+      return {
+        provider: 'gateway',
+        providerLabel: 'Vercel AI Gateway',
+        modelId,
+        modelInstance: gw(modelId)
+      };
+    }
+    return {
+      provider: 'gateway',
+      providerLabel: 'Vercel AI Gateway',
+      modelId,
+      modelInstance: modelId
+    };
+  }
+
+  return null;
 }
 
 function detectTask2Type(promptText, promptId) {
@@ -230,7 +496,7 @@ function executeGenerateOutline(ctx, focusNote = '') {
     const sections = [
       {
         part: '1. Introduction (1–2 câu)',
-        goal: 'Paraphrase lại đề bài (đổi động từ/cụm danh từ, giữ chính xác đối tượng, đơn vị và mốc thời gian). Tuyệt đối không chép nguyên văn đề.'
+        goal: 'Paraphrase lại đề bài (đổi động từ/cụm danh từ, giữ chính xác đối tượng, đơn vị và mốc thời gian). Không chép nguyên văn đề.'
       },
       {
         part: '2. Overview (2 câu — Bắt buộc để vượt Band 5.0 TA)',
@@ -242,12 +508,12 @@ function executeGenerateOutline(ctx, focusNote = '') {
         part: '3. Body Paragraph 1 (~60–70 từ)',
         goal: isProcessOrMap
           ? 'Mô tả nửa đầu của quy trình theo trình tự nhân–quả (hoặc khu vực/mốc thời gian thứ nhất trên bản đồ), dùng đúng thì và thể bị động học thuật.'
-          : 'Nhóm các hạng mục có xu hướng nổi bật/dẫn đầu để so sánh đối chiếu trực tiếp (gấp đôi, vượt mốc, thu hẹp khoảng cách), đính kèm số liệu & đơn vị chuẩn.'
+          : 'Nhóm các hạng mục có xu hướng nổi bật/dẫn đầu để so sánh đối chiếu trực tiếp, đính kèm số liệu & đơn vị chuẩn.'
       },
       {
         part: '4. Body Paragraph 2 (~60–70 từ)',
         goal: isProcessOrMap
-          ? 'Mô tả giai đoạn tiếp theo đến thành phẩm (hoặc các thay đổi đối lập/mới xây thêm ở mốc sau), dùng từ nối trình tự tự nhiên thay vì liệt kê máy móc.'
+          ? 'Mô tả giai đoạn tiếp theo đến thành phẩm (hoặc các thay đổi đối lập/mới xây thêm ở mốc sau).'
           : 'Nhóm các hạng mục còn lại hoặc nhóm xu hướng ngược chiều, nhấn mạnh sự tương phản và con số chốt cuối kỳ.'
       }
     ];
@@ -261,10 +527,7 @@ function executeGenerateOutline(ctx, focusNote = '') {
       groundTruthFacts: factsSummary,
       minWords: 150,
       recommendedWords: '170–195 từ',
-      sections,
-      sampleStarter: isProcessOrMap
-        ? 'Overall, the process comprises several sequential stages, transforming raw inputs into the final output through mechanical and thermal treatment.'
-        : 'Overall, the most pronounced upward trajectory was observed in the leading category, whereas the lowest-ranked segment remained comparatively subdued throughout the period.'
+      sections
     };
   }
 
@@ -273,44 +536,44 @@ function executeGenerateOutline(ctx, focusNote = '') {
     qType === 'Problem & Solution'
       ? [
           {
-            part: '2. Body Paragraph 1 — Phân tích hệ quả/vấn đề chính (90–110 từ)',
-            goal: 'Câu chủ đề bao quát 2 vấn đề cốt lõi → Giải thích cơ chế tác động (cause → effect) → Ví dụ thực tế cụ thể + tiết chế lập luận (tend to / is likely to).'
+            part: '2. Body Paragraph 1 — Phân tích vấn đề/hệ quả chính (90–110 từ)',
+            goal: 'Topic sentence bao quát 2 vấn đề cốt lõi → Giải thích cơ chế tác động (cause → effect) → Ví dụ cụ thể + hedging.'
           },
           {
-            part: '3. Body Paragraph 2 — Giải pháp đa tầng khả thi (90–110 từ)',
-            goal: 'Câu chủ đề gắn giải pháp tương ứng với từng vấn đề ở Body 1 → Kết hợp trách nhiệm cá nhân + chính sách/tổ chức → Nêu kết quả kỳ vọng.'
+            part: '3. Body Paragraph 2 — Giải pháp khả thi (90–110 từ)',
+            goal: 'Topic sentence gắn giải pháp tương ứng với từng vấn đề ở Body 1 → Kết hợp cá nhân + chính sách/tổ chức → Nêu tác động kỳ vọng.'
           }
         ]
       : qType === 'Discussion'
         ? [
             {
-              part: '2. Body Paragraph 1 — Phân tích quan điểm thứ nhất (90–110 từ)',
-              goal: 'Trình bày công bằng lý lẽ cốt lõi của phía A (dùng cấu trúc khách quan: Proponents argue that...) → Giải thích + ví dụ ngắn → Có thể nêu giới hạn của góc nhìn này.'
+              part: '2. Body Paragraph 1 — Quan điểm thứ nhất (90–110 từ)',
+              goal: 'Trình bày công bằng lý lẽ cốt lõi của phía A (Proponents argue that...) → Giải thích + ví dụ ngắn → Nêu giới hạn.'
             },
             {
-              part: '3. Body Paragraph 2 — Quan điểm thứ hai & lập trường của bạn (95–115 từ)',
-              goal: 'Trình bày lý lẽ thuyết phục hơn của phía B (nhất quán với Thesis ở Mở bài) → Chứng minh vì sao yếu tố này mang tính quyết định hơn về dài hạn.'
+              part: '3. Body Paragraph 2 — Quan điểm thứ hai & lập trường cá nhân (95–115 từ)',
+              goal: 'Trình bày lý lẽ thuyết phục hơn của phía B (nhất quán với Thesis ở Mở bài) → Chứng minh vì sao yếu tố này quyết định hơn.'
             }
           ]
         : qType === 'Advantages & Disadvantages'
           ? [
               {
-                part: '2. Body Paragraph 1 — Mặt hạn chế / lợi ích thứ yếu (90–105 từ)',
-                goal: 'Thừa nhận rõ 1–2 điểm nổi bật của phía yếu thế hơn, phân tích điều kiện phát sinh và phạm vi ảnh hưởng (hedging).'
+                part: '2. Body Paragraph 1 — Mặt thứ yếu (90–105 từ)',
+                goal: 'Thừa nhận 1–2 điểm nổi bật của phía yếu thế hơn, phân tích phạm vi ảnh hưởng có tiết chế (hedging).'
               },
               {
                 part: '3. Body Paragraph 2 — Phía chiếm ưu thế (95–115 từ)',
-                goal: 'Phân tích 2 luận điểm có sức nặng lớn hơn và chỉ rõ vì sao chúng vượt trội (outweigh) so với các hạn chế đã nêu.'
+                goal: 'Phân tích 2 luận điểm có sức nặng lớn hơn và chỉ rõ vì sao chúng vượt trội (outweigh).'
               }
             ]
           : [
               {
                 part: '2. Body Paragraph 1 — Luận điểm trụ cột 1 (95–110 từ)',
-                goal: 'Topic sentence rõ ràng → Giải thích sâu bản chất vấn đề → Ví dụ cụ thể (tránh ví dụ chung chung kiểu "for example, many people...") → Câu chốt liên kết lại luận điểm.'
+                goal: 'Topic sentence rõ ràng → Giải thích sâu bản chất → Ví dụ cụ thể → Câu chốt liên kết luận điểm.'
               },
               {
-                part: '3. Body Paragraph 2 — Luận điểm trụ cột 2 hoặc Phản biện–Nhượng bộ (95–110 từ)',
-                goal: 'Mở rộng góc nhìn khác (hoặc thừa nhận ý kiến đối lập rồi bác bỏ có chừng mực bằng While/Although) để đạt chiều sâu Band 7.5+.'
+                part: '3. Body Paragraph 2 — Luận điểm trụ cột 2 / Phản biện–Nhượng bộ (95–110 từ)',
+                goal: 'Mở rộng góc nhìn thứ hai hoặc thừa nhận ý kiến đối lập rồi bác bỏ có chừng mực (While/Although).'
               }
             ];
 
@@ -324,25 +587,19 @@ function executeGenerateOutline(ctx, focusNote = '') {
     sections: [
       {
         part: '1. Introduction (2 câu — 40–55 từ)',
-        goal: 'Câu 1: Paraphrase bối cảnh đề bài (không chép cụm từ nguyên văn). Câu 2: Thesis statement nêu trực diện lập trường và định hướng 2 nhánh lập luận.'
+        goal: 'Paraphrase bối cảnh đề bài + Thesis statement nêu trực diện lập trường và 2 nhánh lập luận.'
       },
       ...bodyPlan,
       {
         part: '4. Conclusion (2 câu — 35–45 từ)',
-        goal: 'Tổng hợp lại hai trụ cột đã chứng minh bằng cách diễn đạt mới và khẳng định lập trường nhất quán với Mở bài. Không thêm ý mới.'
+        goal: 'Tổng hợp lại hai trụ cột đã chứng minh bằng cách diễn đạt mới, nhất quán với Mở bài.'
       }
-    ],
-    academicChecklist: [
-      'Dùng hedging tự nhiên (is likely to, tends to, arguably, to a considerable extent) thay cho từ tuyệt đối (always, all, prove 100%).',
-      'Tránh mở đầu mọi đoạn bằng chuỗi máy móc Firstly / Secondly / Moreover / In conclusion; thay bằng liên kết quy chiếu (This shift, Such measures, Beyond individual habits).'
     ]
   };
 }
 
 function runEvaluationSnapshot(ctx) {
-  if (!ctx.essayText || !ctx.essayText.trim()) {
-    return null;
-  }
+  if (!ctx.essayText || !ctx.essayText.trim()) return null;
   return evaluateEssay({
     prompt: ctx.prompt,
     essayText: ctx.essayText,
@@ -392,7 +649,7 @@ function compactEvaluationForModel(ev) {
       }
     },
     errorCount: ev.annotations.length,
-    topErrors: ev.annotations.slice(0, 6).map((a) => ({
+    topErrors: ev.annotations.slice(0, 8).map((a) => ({
       criterion: a.criterion,
       severity: a.severity,
       categoryLabel: a.categoryLabel,
@@ -436,34 +693,37 @@ function buildSystemInstructions(agentConfig, ctx) {
     agentConfig.language === 'en'
       ? 'Respond completely in crisp, natural academic English.'
       : agentConfig.language === 'bilingual'
-        ? 'Respond bilingually: concise Vietnamese explanation paired with high-band English academic phrasing and examples.'
-        : 'Trả lời bằng tiếng Việt rõ ràng, mạch lạc, sắc bén; giữ nguyên các câu/cụm tiếng Anh ví dụ, trích dẫn từ bài viết và bản sửa tiếng Anh.';
+        ? 'Respond bilingually: concise Vietnamese explanations paired with natural English academic examples.'
+        : 'Trả lời tự nhiên bằng tiếng Việt mạch lạc, sắc nét như Claude / ChatGPT; giữ nguyên các câu, cụm từ và ví dụ minh họa bằng tiếng Anh.';
 
   const taskLabel = ctx.taskType === 'task1' ? 'IELTS Writing Task 1 (Academic)' : 'IELTS Writing Task 2';
   const wordCount = (ctx.essayText.trim().match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
   const task1Obj = ctx.taskType === 'task1' ? findTask1PromptByIdOrText(ctx.promptId, ctx.prompt) : null;
 
   return [
-    `Bạn đang vận hành với danh tính AI Agent: "${agentConfig.name}" (${agentConfig.role || 'IELTS Writing Agent'}).`,
+    `Bạn là AI Agent "${agentConfig.name}" (${agentConfig.role || 'Trợ lý IELTS Writing'}).`,
     '',
-    '### Chỉ dẫn cốt lõi của Agent',
+    '### Nguyên tắc hội thoại cốt lõi (Giống Claude / ChatGPT)',
+    '1. **Trả lời đúng trọng tâm câu hỏi người dùng vừa đặt ra**: Đọc kỹ câu hỏi mới nhất trong lịch sử chat và trả lời trực diện, tự nhiên, sâu sắc, đi thẳng vào vấn đề. KHÔNG trả lời lạc đề, KHÔNG nhồi nhét dàn ý hay chấm điểm nếu người dùng không yêu cầu.',
+    `2. ${langRule}`,
+    '3. **Gọi công cụ thông minh, đúng lúc**:',
+    '   - Nếu người dùng hỏi kiến thức, giải thích ngữ pháp, so sánh từ vựng, dịch câu, brainstorm ý tưởng, viết ví dụ, hoặc hỏi tiếp (follow-up) → trả lời trực tiếp ngay bằng tư duy của bạn, KHÔNG cần gọi công cụ nếu không cần thiết.',
+    '   - Chỉ gọi `evaluate_essay`, `explain_errors`, `upgrade_vocabulary`, `rewrite_phd_style` khi người dùng thực sự muốn kiểm tra/sửa/nâng cấp bài viết đang nằm trong khung soạn thảo.',
+    '   - Chỉ gọi `generate_outline` khi người dùng yêu cầu lập dàn ý cho đề bài hiện tại (và sau khi gọi hãy tự phát triển ý tưởng cụ thể cho đúng đề bài đó, không chỉ lặp lại khung lý thuyết chung).',
+    '   - Khi người dùng muốn đưa đoạn viết mới hoặc bản chỉnh sửa vào khung soạn thảo bên trái, gọi `propose_editor_edit` (nếu được bật) để hiển thị nút "Áp dụng vào khung viết".',
+    '4. Trình bày gọn gàng bằng Markdown rõ ràng, không dùng emoji trang trí, không dùng văn mẫu sáo rỗng.',
+    '',
+    '### Chỉ dẫn riêng của Agent này',
     agentConfig.instructions,
     '',
-    '### Quy chuẩn trình bày & hành vi',
-    `- ${langRule}`,
-    '- Phong cách gọn gàng, thực tế, không dùng văn mẫu sáo rỗng, không dùng emoji trang trí.',
-    '- Khi có công cụ phù hợp với yêu cầu của người dùng, hãy chủ động gọi công cụ trước khi trả lời để số liệu, trích dẫn lỗi và gợi ý nâng cấp bám sát 100% bài viết thực tế.',
-    '- Khi người dùng yêu cầu viết lại/chỉnh sửa một đoạn hoặc cả bài để đưa vào khung viết, hãy gọi công cụ `propose_editor_edit` (nếu được bật) để giao diện hiển thị nút "Áp dụng vào khung viết".',
-    '- Nếu người dùng chưa nhập bài viết mà hỏi phân tích bài, hãy thông báo ngắn gọn và đề xuất lập dàn ý hoặc viết đoạn mở bài mẫu.',
-    '',
-    '### Ngữ cảnh bài làm hiện tại trên web',
-    `- Loại bài: ${taskLabel}`,
-    `- Đề bài: ${ctx.prompt || '(Chưa chọn đề bài)'}`,
-    task1Obj?.groundTruth?.factsSummary ? `- Dữ liệu chuẩn Task 1 để đối chiếu: ${task1Obj.groundTruth.factsSummary}` : '',
-    `- Số từ hiện tại trong khung viết: ${wordCount} từ`,
+    '### Ngữ cảnh không gian viết hiện tại (tham khảo khi người dùng đề cập tới đề bài hoặc bài viết của họ)',
+    `- Loại bài đang chọn: ${taskLabel}`,
+    `- Đề bài hiện tại: ${ctx.prompt || '(Chưa chọn đề bài)'}`,
+    task1Obj?.groundTruth?.factsSummary ? `- Số liệu chuẩn Task 1 (bắt buộc bám sát nếu phân tích đề này): ${task1Obj.groundTruth.factsSummary}` : '',
+    `- Số từ trong khung viết: ${wordCount} từ`,
     ctx.latestScores && Number.isFinite(Number(ctx.latestScores.overall))
-      ? `- Điểm lần chấm gần nhất: Overall ${Number(ctx.latestScores.overall).toFixed(1)} (TA/TR ${Number(ctx.latestScores.taskAchievement || 0).toFixed(1)}, CC ${Number(ctx.latestScores.coherenceCohesion || 0).toFixed(1)}, LR ${Number(ctx.latestScores.lexicalResource || 0).toFixed(1)}, GRA ${Number(ctx.latestScores.grammaticalRange || 0).toFixed(1)})`
-      : '- Trạng thái chấm: Chưa chấm hoặc đã chỉnh sửa mới.',
+      ? `- Kết quả chấm gần nhất: Overall ${Number(ctx.latestScores.overall).toFixed(1)} (TA/TR ${Number(ctx.latestScores.taskAchievement || 0).toFixed(1)}, CC ${Number(ctx.latestScores.coherenceCohesion || 0).toFixed(1)}, LR ${Number(ctx.latestScores.lexicalResource || 0).toFixed(1)}, GRA ${Number(ctx.latestScores.grammaticalRange || 0).toFixed(1)})`
+      : '- Trạng thái chấm: Chưa chấm hoặc vừa chỉnh sửa.',
     ctx.essayText.trim()
       ? `\n--- BÀI VIẾT HIỆN TẠI TRONG KHUNG SOẠN THẢO ---\n${ctx.essayText.trim()}\n--- HẾT BÀI VIẾT ---`
       : '- Khung soạn thảo hiện đang trống.'
@@ -486,12 +746,12 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('evaluate_essay')) {
     allTools.evaluate_essay = tool({
       description:
-        'Chấm bài viết tiếng Anh hiện tại theo 4 tiêu chí IELTS Public Band Descriptors (0.0–9.0), trả về điểm Overall, 4 tiêu chí, phạt cứng, điểm mạnh, điểm yếu và định hướng cải thiện.',
+        'Chấm bài viết tiếng Anh đang có trong khung soạn thảo theo 4 tiêu chí IELTS (0.0–9.0). Chỉ gọi khi người dùng yêu cầu chấm bài hoặc kiểm tra band điểm bài viết hiện tại.',
       inputSchema: z.object({
         syncDashboard: z
           .boolean()
           .optional()
-          .describe('Có đồng bộ điểm mới lên bảng vòng điểm phía trên hay không (mặc định true).')
+          .describe('Đồng bộ điểm lên vòng điểm tổng quan phía trên (mặc định true).')
       }),
       execute: async ({ syncDashboard = true }) => {
         const ev = getEval();
@@ -506,12 +766,12 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('generate_outline')) {
     allTools.generate_outline = tool({
       description:
-        'Lập dàn ý chuẩn khảo thí IELTS (Task 1 gồm Paraphrase, Overview và chiến lược nhóm số liệu/quy trình; Task 2 gồm Thesis, 2 Body có lập luận + hedging và Conclusion).',
+        'Lấy cấu trúc dàn ý chuẩn IELTS và dữ liệu đối chiếu gốc Task 1 cho đề bài hiện tại. Chỉ gọi khi người dùng yêu cầu lập dàn ý.',
       inputSchema: z.object({
         focusNote: z
           .string()
           .optional()
-          .describe('Trọng tâm hoặc lập trường cụ thể mà người dùng muốn nhấn mạnh trong dàn ý.')
+          .describe('Trọng tâm cụ thể mà người dùng yêu cầu nhấn mạnh.')
       }),
       execute: async ({ focusNote }) => executeGenerateOutline(ctx, focusNote || '')
     });
@@ -520,7 +780,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('explain_errors')) {
     allTools.explain_errors = tool({
       description:
-        'Bóc tách các lỗi ngữ pháp, từ vựng, liên kết hoặc đáp ứng đề bài từ bài viết hiện tại (gồm câu gốc, phân loại lỗi, lý do mất điểm và cách sửa tự nhiên).',
+        'Trích xuất các lỗi ngữ pháp, từ vựng, liên kết và đáp ứng đề bài từ bài viết trong khung soạn thảo. Chỉ gọi khi người dùng hỏi kiểm tra/sửa lỗi bài đang viết.',
       inputSchema: z.object({
         criterion: z
           .enum(['all', 'task', 'cohesion', 'lexical', 'grammar'])
@@ -530,7 +790,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
       execute: async ({ criterion = 'all' }) => {
         const ev = getEval();
         if (!ev) {
-          return { hasEssay: false, message: 'Khung soạn thảo đang trống, chưa có lỗi để bóc tách.' };
+          return { hasEssay: false, message: 'Khung soạn thảo đang trống, chưa có bài viết để bóc tách lỗi.' };
         }
         const filtered =
           criterion === 'all' ? ev.annotations : ev.annotations.filter((a) => a.criterion === criterion);
@@ -556,14 +816,14 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('upgrade_vocabulary')) {
     allTools.upgrade_vocabulary = tool({
       description:
-        'Tìm các từ/cụm từ cần nâng cấp trong bài viết hiện tại, trích dẫn bằng chứng câu gốc và nêu rõ lý do học thuật nên dùng từ thay thế.',
+        'Tìm các từ/cụm từ phổ thông cần nâng cấp trong bài viết hiện tại kèm câu gốc và lý do học thuật. Chỉ gọi khi người dùng yêu cầu nâng cấp từ vựng của bài đang viết.',
       inputSchema: z.object({
         maxItems: z.number().int().min(1).max(12).optional().describe('Số lượng gợi ý tối đa (mặc định 8).')
       }),
       execute: async ({ maxItems = 8 }) => {
         const ev = getEval();
         if (!ev) {
-          return { hasEssay: false, message: 'Khung soạn thảo đang trống, chưa có câu gốc để nâng cấp từ vựng.' };
+          return { hasEssay: false, message: 'Khung soạn thảo đang trống.' };
         }
         const upgrades = (ev.criteria?.lexical?.wordUpgrades || []).slice(0, maxItems);
         return {
@@ -579,7 +839,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('rewrite_phd_style')) {
     allTools.rewrite_phd_style = tool({
       description:
-        'Biên tập lại một đoạn cụ thể hoặc toàn bộ bài viết sang văn phong PhD Academic Writing Style dựa trên chính lập luận và số liệu gốc.',
+        'Lấy bản biên tập tham khảo PhD Academic Style của bài viết hiện tại. Chỉ gọi khi người dùng muốn biên tập bài đang viết theo PhD style.',
       inputSchema: z.object({
         paragraphNumber: z
           .number()
@@ -587,7 +847,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
           .min(1)
           .max(12)
           .optional()
-          .describe('Số thứ tự đoạn cần viết lại (1 là đoạn đầu). Bỏ trống để biên tập toàn bài.')
+          .describe('Số thứ tự đoạn (1 là đoạn đầu). Bỏ trống để lấy toàn bài.')
       }),
       execute: async ({ paragraphNumber }) => {
         const ev = getEval();
@@ -599,20 +859,15 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (enabled.has('propose_editor_edit')) {
     allTools.propose_editor_edit = tool({
       description:
-        'Gửi đề xuất chỉnh sửa trực tiếp vào khung viết bài bên trái để người dùng xem trước và nhấn 1 nút "Áp dụng vào khung viết". Luôn giữ nguyên ý định lập luận của người học.',
+        'Gửi thẻ đề xuất chỉnh sửa trực tiếp vào khung soạn thảo bên trái để người dùng xem trước và nhấn nút "Áp dụng vào khung viết".',
       inputSchema: z.object({
         mode: z
           .enum(['replace_snippet', 'replace_essay', 'append_paragraph'])
-          .describe(
-            'replace_snippet: thay thế đúng đoạn targetText trong bài; replace_essay: cập nhật toàn bộ nội dung khung viết; append_paragraph: chèn thêm đoạn mới vào cuối bài.'
-          ),
-        title: z.string().describe('Tiêu đề ngắn gọn cho đề xuất chỉnh sửa (ví dụ: Nâng cấp đoạn Mở bài theo PhD Style).'),
-        targetText: z
-          .string()
-          .optional()
-          .describe('Đoạn văn bản gốc khớp chính xác trong bài viết (bắt buộc khi mode = replace_snippet).'),
-        newText: z.string().describe('Nội dung tiếng Anh mới đề xuất đưa vào khung viết.'),
-        rationale: z.string().describe('Giải thích ngắn gọn lý do chỉnh sửa và tác động lên điểm IELTS.')
+          .describe('replace_snippet: thay cụm targetText; replace_essay: cập nhật cả bài; append_paragraph: thêm đoạn vào cuối bài.'),
+        title: z.string().describe('Tiêu đề ngắn gọn cho đề xuất chỉnh sửa.'),
+        targetText: z.string().optional().describe('Đoạn gốc trong bài (bắt buộc khi mode = replace_snippet).'),
+        newText: z.string().describe('Nội dung tiếng Anh mới để đưa vào khung viết.'),
+        rationale: z.string().describe('Lý do ngắn gọn vì sao chỉnh sửa này cải thiện bài viết.')
       }),
       execute: async ({ mode, title, targetText, newText, rationale }) => {
         const proposal = {
@@ -663,59 +918,97 @@ function summarizeToolResult(toolName, output) {
   return 'Đã hoàn thành';
 }
 
-function formatLocalFallbackReason(err) {
-  const msg = String(err?.message || '').toLowerCase();
+function formatProviderError(err, providerLabel) {
+  const msg = String(err?.message || '');
+  const lower = msg.toLowerCase();
   const status = Number(err?.statusCode || err?.status || 0);
-  if (status === 402 || msg.includes('insufficient_funds') || msg.includes('credit') || msg.includes('quota')) {
-    return 'AI Gateway chưa có credit hoạt động — đang chạy Agent cục bộ miễn phí.';
+
+  if (status === 401 || lower.includes('invalid api key') || lower.includes('incorrect api key') || lower.includes('api_key_invalid') || lower.includes('authentication')) {
+    return `API Key của ${providerLabel} không hợp lệ hoặc đã bị thu hồi. Hãy kiểm tra lại trong mục Kết nối AI.`;
   }
-  if (status === 403 || msg.includes('customer_verification')) {
-    return 'AI Gateway cần xác minh thanh toán trên Vercel — đang chạy Agent cục bộ miễn phí.';
+  if (status === 402 || lower.includes('insufficient_funds') || lower.includes('credit') || lower.includes('billing') || lower.includes('balance')) {
+    return `${providerLabel} chưa có credit khả dụng. Bạn có thể nạp credit hoặc gắn Google Gemini / Groq API Key miễn phí ngay trong mục Kết nối AI.`;
   }
-  if (status === 401 || msg.includes('authentication') || msg.includes('api key') || msg.includes('oidc')) {
-    return 'Chưa gắn AI Gateway OIDC / API Key — đang chạy Agent cục bộ miễn phí.';
+  if (status === 403 || lower.includes('customer_verification') || lower.includes('permission')) {
+    return `${providerLabel} yêu cầu xác minh tài khoản/thanh toán. Bạn có thể chuyển sang Google Gemini API Key miễn phí (không cần thẻ) trong mục Kết nối AI.`;
   }
-  return 'Tạm chuyển sang Agent cục bộ miễn phí (AI Gateway chưa sẵn sàng).';
+  if (status === 429 || lower.includes('rate limit') || lower.includes('quota')) {
+    return `${providerLabel} đang chạm giới hạn tốc độ (429). Vui lòng thử lại sau vài giây hoặc chuyển sang model/nhà cung cấp khác.`;
+  }
+  if (status === 404 || lower.includes('not found') || lower.includes('does not exist')) {
+    return `Model đã chọn hiện không khả dụng trên ${providerLabel}. Hãy đổi sang model khác trong mục Kết nối AI.`;
+  }
+  return `Không thể gọi ${providerLabel}: ${msg ? msg.slice(0, 180) : 'Lỗi kết nối mạng'}.`;
 }
 
 /**
- * Deterministic multi-tool Local Agent fallback so the web Agent Tab, Custom Agents,
- * Tool Traces, and 1-click Editor Proposals work cleanly even with zero API keys / credits.
+ * Handles requests ONLY when no real LLM is connected or its auth/credits failed.
+ * Crucially: NEVER hijacks arbitrary conversational questions with an unrelated canned outline!
+ * Only executes deterministic local essay tools when the user explicitly requests one on their essay;
+ * otherwise clearly explains how to connect a real LLM (Gemini/Groq free or Claude/ChatGPT) in 30s.
  */
-async function runLocalFallbackAgent({ agentConfig, ctx, messages, emit, fallbackReason }) {
+async function runUnconnectedHandler({ agentConfig, ctx, messages, emit, reason, explicitProviderError }) {
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const q = lastUserMsg.toLowerCase();
   const enabled = new Set(agentConfig.enabledTools);
   const hasEssay = Boolean(ctx.essayText && ctx.essayText.trim());
-  const isEn = agentConfig.language === 'en';
+
+  // Only treat as explicit local-tool command when user clearly asks for an offline essay operation
+  const explicitGrade = /(chấm bài|chấm điểm|cho điểm|xem band|đánh giá bài đang viết|check bài|điểm yếu kéo tụt band)/i.test(q) && hasEssay;
+  const explicitErrors = /(bóc tách lỗi|chỉ lỗi trong bài|kiểm tra lỗi bài|lỗi ngữ pháp trong bài)/i.test(q) && hasEssay;
+  const explicitVocab = /(nâng cấp từ vựng trong bài|từ vựng trong bài|từ phổ thông trong bài)/i.test(q) && hasEssay;
+  const explicitPhd = /(viết lại bài.*phd|biên tập.*phd|phd academic style)/i.test(q) && hasEssay;
+  const explicitOutline = /(lập dàn ý|dàn ý chi tiết|dàn ý task)/i.test(q);
+
+  const canHandleExplicitLocalTool =
+    !explicitProviderError &&
+    ((explicitGrade && enabled.has('evaluate_essay')) ||
+      (explicitErrors && enabled.has('explain_errors')) ||
+      (explicitVocab && enabled.has('upgrade_vocabulary')) ||
+      (explicitPhd && enabled.has('rewrite_phd_style')) ||
+      (explicitOutline && enabled.has('generate_outline')));
+
+  if (!canHandleExplicitLocalTool) {
+    emit({
+      type: 'meta',
+      mode: 'needs-ai',
+      model: agentConfig.model,
+      agentName: agentConfig.name,
+      notice: reason || 'Chưa kết nối mô hình AI thật (Claude / ChatGPT / Gemini)'
+    });
+
+    const msgLines = explicitProviderError
+      ? [
+          `**Kết nối AI gặp sự cố:** ${reason}`,
+          'Hãy mở nút **Kết nối AI** ở thanh trên cùng của tab này để kiểm tra lại API Key hoặc đổi sang **Google Gemini / Groq (miễn phí, không cần thẻ)**.'
+        ]
+      : [
+          'Để trả lời tự nhiên và **đúng chính xác câu hỏi bạn vừa hỏi** giống **Claude / ChatGPT**, AI Agent cần kết nối tới một mô hình AI thật.',
+          reason ? `> **Trạng thái hiện tại:** ${reason}` : '',
+          'Bạn có thể kết nối ngay trong 30 giây bằng nút **Kết nối AI** bên dưới:',
+          '- **Google Gemini (Miễn phí, không cần thẻ tín dụng)**: lấy key miễn phí tại `aistudio.google.com/apikey`.',
+          '- **Groq (Miễn phí, tốc độ siêu nhanh)**: lấy key miễn phí tại `console.groq.com/keys`.',
+          '- Hoặc dán API Key của **Anthropic Claude**, **OpenAI (ChatGPT)**, **OpenRouter**, hay kích hoạt **Vercel AI Gateway**.'
+        ].filter(Boolean);
+
+    emit({ type: 'text-delta', text: msgLines.join('\n\n') });
+    emit({ type: 'needs-ai-setup', reason: reason || 'Chưa kết nối mô hình AI thật' });
+    emit({ type: 'done', mode: 'needs-ai', model: agentConfig.model });
+    return;
+  }
 
   emit({
     type: 'meta',
-    mode: 'local-fallback',
+    mode: 'local-tool',
     model: agentConfig.model,
     agentName: agentConfig.name,
-    notice: fallbackReason || 'Chế độ cục bộ miễn phí · Tự động nâng cấp khi kích hoạt Vercel AI Gateway'
+    notice: 'Đang chạy công cụ khảo thí cục bộ · Kết nối AI (Gemini/Claude/ChatGPT) để hỏi đáp tự do'
   });
 
-  const wantsOutline = /(dàn ý|outline|plan|brainstorm|ý tưởng|mở bài|overview|bố cục|viết mẫu|khởi đầu)/i.test(q);
-  const wantsPhd = /(phd|viết lại|rewrite|biên tập|nâng cấp cả bài|chỉnh sửa toàn bài|sửa lại bài|nâng band đoạn|hedging)/i.test(q);
-  const wantsVocab = /(từ vựng|vocab|collocation|paraphrase|lý do.*từ|nên dùng từ|word|lexical)/i.test(q);
-  const wantsErrors = /(lỗi|error|mistake|grammar|ngữ pháp|sai ở đâu|mất điểm|chỉ lỗi|sửa lỗi)/i.test(q);
-  const wantsApply = /(áp dụng|chèn vào|đưa vào khung|sửa trực tiếp|replace|apply|insert|đề xuất sửa)/i.test(q);
-  const wantsGrade = /(chấm|score|band|đánh giá|điểm yếu|nhận xét|check bài|kiểm tra)/i.test(q);
-
   const sections = [];
+  let ev = null;
 
-  if (agentConfig.role) {
-    sections.push(
-      isEn
-        ? `**${agentConfig.name}** — ${agentConfig.role}`
-        : `**${agentConfig.name}** (${agentConfig.role})`
-    );
-  }
-
-  // Case 1: Empty essay OR explicit outline request
-  if ((wantsOutline || !hasEssay) && enabled.has('generate_outline')) {
+  if (explicitOutline && enabled.has('generate_outline')) {
     emit({ type: 'tool-call', toolName: 'generate_outline', label: getToolLabel('generate_outline') });
     const outline = executeGenerateOutline(ctx, lastUserMsg);
     emit({
@@ -724,251 +1017,181 @@ async function runLocalFallbackAgent({ agentConfig, ctx, messages, emit, fallbac
       label: getToolLabel('generate_outline'),
       summary: summarizeToolResult('generate_outline', outline)
     });
-
-    if (!hasEssay && !wantsOutline) {
-      sections.push(
-        isEn
-          ? 'The essay editor on the left is currently empty, so I prepared a task-aligned IELTS outline for your current prompt first:'
-          : 'Khung viết bên trái hiện đang trống nên mình lập trước **dàn ý chuẩn khảo thí** bám sát đề bài hiện tại để bạn bắt đầu ngay:'
-      );
-    }
-
     sections.push(
-      `### Dàn ý gợi ý (${ctx.taskType === 'task1' ? 'Task 1 Academic' : `Task 2 · ${outline.questionType}`})`,
+      `### Khung dàn ý (${ctx.taskType === 'task1' ? 'Task 1 Academic' : `Task 2 · ${outline.questionType}`})`,
       ...outline.sections.map((s) => `- **${s.part}:** ${s.goal}`)
     );
-
     if (outline.groundTruthFacts) {
-      sections.push(`> **Dữ liệu gốc cần đối chiếu:** ${outline.groundTruthFacts}`);
-    }
-    if (outline.academicChecklist) {
-      sections.push('**Lưu ý ăn điểm khảo thí:**', ...outline.academicChecklist.map((c) => `- ${c}`));
-    }
-
-    if ((wantsApply || !hasEssay) && enabled.has('propose_editor_edit') && outline.sampleStarter) {
-      const proposal = {
-        id: `prop_${Date.now()}_ov`,
-        mode: hasEssay ? 'append_paragraph' : 'replace_essay',
-        title: 'Chèn câu Overview mẫu vào khung viết',
-        targetText: '',
-        newText: outline.sampleStarter,
-        rationale: 'Câu Overview chuẩn Task 1 nêu rõ xu hướng tổng thể mà không liệt kê số liệu vụn.'
-      };
-      emit({ type: 'tool-call', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit') });
-      emit({
-        type: 'tool-result',
-        toolName: 'propose_editor_edit',
-        label: getToolLabel('propose_editor_edit'),
-        summary: proposal.title
-      });
-      emit({ type: 'editor-proposal', proposal });
+      sections.push(`> **Dữ liệu chuẩn cần đối chiếu:** ${outline.groundTruthFacts}`);
     }
   }
 
-  let ev = null;
-  if (hasEssay) {
-    // Evaluate when requested or when needed by downstream tools
-    const shouldEval =
-      wantsGrade ||
-      (!wantsOutline && !wantsPhd && !wantsVocab && !wantsErrors) ||
-      (!enabled.has('explain_errors') && !enabled.has('upgrade_vocabulary') && !enabled.has('rewrite_phd_style'));
-
-    if (shouldEval && enabled.has('evaluate_essay')) {
-      emit({ type: 'tool-call', toolName: 'evaluate_essay', label: getToolLabel('evaluate_essay') });
-      ev = runEvaluationSnapshot(ctx);
-      const compact = compactEvaluationForModel(ev);
-      emit({
-        type: 'tool-result',
-        toolName: 'evaluate_essay',
-        label: getToolLabel('evaluate_essay'),
-        summary: summarizeToolResult('evaluate_essay', compact)
-      });
-      if (ev) {
-        emit({ type: 'evaluation-sync', evaluation: ev });
-        const taskLabel = ev.meta.taskType === 'task1' ? 'Task Achievement' : 'Task Response';
-        sections.push(
-          `### Chẩn đoán nhanh: **Band ${Number(ev.scores.overall).toFixed(1)} / 9.0** (${ev.meta.wordCount} từ)`,
-          `- ${taskLabel}: **${Number(ev.scores.taskAchievement).toFixed(1)}** · CC: **${Number(ev.scores.coherenceCohesion).toFixed(1)}** · LR: **${Number(ev.scores.lexicalResource).toFixed(1)}** · GRA: **${Number(ev.scores.grammaticalRange).toFixed(1)}**`
-        );
-        if (ev.scores.ceilingCapApplied && ev.scores.ceilingCapReason) {
-          sections.push(`> **Giới hạn trần điểm:** ${ev.scores.ceilingCapReason}`);
-        }
-        if ((ev.executiveSummary?.weaknesses || []).length) {
-          sections.push(
-            '**Điểm yếu đang kéo tụt band:**',
-            ...ev.executiveSummary.weaknesses.map((w) => `- ${w}`)
-          );
-        }
-        if ((ev.executiveSummary?.improvements || []).length) {
-          sections.push(
-            '**Nên cải thiện (gắn trực tiếp với điểm yếu):**',
-            ...ev.executiveSummary.improvements.map((im) => `- **${im.relatedTo}:** ${im.action}`)
-          );
-        }
+  if (explicitGrade && enabled.has('evaluate_essay')) {
+    emit({ type: 'tool-call', toolName: 'evaluate_essay', label: getToolLabel('evaluate_essay') });
+    ev = runEvaluationSnapshot(ctx);
+    const compact = compactEvaluationForModel(ev);
+    emit({
+      type: 'tool-result',
+      toolName: 'evaluate_essay',
+      label: getToolLabel('evaluate_essay'),
+      summary: summarizeToolResult('evaluate_essay', compact)
+    });
+    if (ev) {
+      emit({ type: 'evaluation-sync', evaluation: ev });
+      const taskLabel = ev.meta.taskType === 'task1' ? 'Task Achievement' : 'Task Response';
+      sections.push(
+        `### Kết quả chấm nhanh: **Band ${Number(ev.scores.overall).toFixed(1)} / 9.0** (${ev.meta.wordCount} từ)`,
+        `- ${taskLabel}: **${Number(ev.scores.taskAchievement).toFixed(1)}** · CC: **${Number(ev.scores.coherenceCohesion).toFixed(1)}** · LR: **${Number(ev.scores.lexicalResource).toFixed(1)}** · GRA: **${Number(ev.scores.grammaticalRange).toFixed(1)}**`
+      );
+      if ((ev.executiveSummary?.weaknesses || []).length) {
+        sections.push('**Điểm yếu:**', ...ev.executiveSummary.weaknesses.map((w) => `- ${w}`));
       }
-    }
-
-    if (wantsErrors && enabled.has('explain_errors')) {
-      emit({ type: 'tool-call', toolName: 'explain_errors', label: getToolLabel('explain_errors') });
-      if (!ev) ev = runEvaluationSnapshot(ctx);
-      const anns = ev?.annotations || [];
-      emit({
-        type: 'tool-result',
-        toolName: 'explain_errors',
-        label: getToolLabel('explain_errors'),
-        summary: `${anns.length} lỗi được trích xuất`
-      });
-      if (anns.length) {
+      if ((ev.executiveSummary?.improvements || []).length) {
         sections.push(
-          `### Bóc tách lỗi trực tiếp (${anns.length} lỗi)`,
-          ...anns.slice(0, 6).map(
-            (a, i) =>
-              `${i + 1}. **[${a.categoryLabel}]** \`${a.spanText}\` → \`${a.suggestion}\`\n   - Lý do mất điểm: ${a.reason}`
-          )
+          '**Nên cải thiện:**',
+          ...ev.executiveSummary.improvements.map((im) => `- **${im.relatedTo}:** ${im.action}`)
         );
-        const firstFixable = anns.find((a) => !a.isInstruction && !a.mergeWithPrevious && ctx.essayText.includes(a.spanText));
-        if (firstFixable && wantsApply && enabled.has('propose_editor_edit')) {
-          const proposal = {
-            id: `prop_${Date.now()}_fix`,
-            mode: 'replace_snippet',
-            title: `Sửa lỗi: ${firstFixable.categoryLabel}`,
-            targetText: firstFixable.spanText,
-            newText: firstFixable.suggestion,
-            rationale: firstFixable.reason
-          };
-          emit({ type: 'tool-call', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit') });
-          emit({ type: 'tool-result', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit'), summary: proposal.title });
-          emit({ type: 'editor-proposal', proposal });
-        }
-      } else {
-        sections.push('Không phát hiện lỗi câu/từ trực tiếp nào nổi bật. Bạn có thể chuyển sang nâng cấp collocation hoặc biên tập PhD Academic Style.');
-      }
-    }
-
-    if (wantsVocab && enabled.has('upgrade_vocabulary')) {
-      emit({ type: 'tool-call', toolName: 'upgrade_vocabulary', label: getToolLabel('upgrade_vocabulary') });
-      if (!ev) ev = runEvaluationSnapshot(ctx);
-      const upgrades = ev?.criteria?.lexical?.wordUpgrades || [];
-      emit({
-        type: 'tool-result',
-        toolName: 'upgrade_vocabulary',
-        label: getToolLabel('upgrade_vocabulary'),
-        summary: `${upgrades.length} gợi ý nâng cấp từ`
-      });
-      if (upgrades.length) {
-        sections.push(
-          `### Gợi ý nâng cấp từ vựng & Lý do nên dùng từ này (${upgrades.length})`,
-          ...upgrades.slice(0, 6).map(
-            (u, i) =>
-              `${i + 1}. \`${u.original}\` → **${u.upgrade}** (${u.bandImpact || 'Nâng LR'})\n   - Câu gốc: “${u.sentence}”\n   - Lý do nên dùng từ này: ${u.whyUse}`
-          )
-        );
-        const firstUp = upgrades.find((u) => !u.isMultiOption && u.original && ctx.essayText.includes(u.original));
-        if (firstUp && enabled.has('propose_editor_edit')) {
-          const proposal = {
-            id: `prop_${Date.now()}_lex`,
-            mode: 'replace_snippet',
-            title: `Nâng cấp từ vựng: ${firstUp.original} → ${firstUp.upgrade}`,
-            targetText: firstUp.original,
-            newText: firstUp.upgrade,
-            rationale: firstUp.whyUse
-          };
-          emit({ type: 'tool-call', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit') });
-          emit({ type: 'tool-result', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit'), summary: proposal.title });
-          emit({ type: 'editor-proposal', proposal });
-        }
-      } else {
-        sections.push('Vốn từ hiện tại chưa phát hiện cụm từ phổ thông cần thay thế gấp; bạn có thể yêu cầu biên tập PhD Academic Style để nâng độ tinh tế học thuật.');
-      }
-    }
-
-    if ((wantsPhd || (wantsApply && !wantsErrors && !wantsVocab)) && enabled.has('rewrite_phd_style')) {
-      emit({ type: 'tool-call', toolName: 'rewrite_phd_style', label: getToolLabel('rewrite_phd_style') });
-      if (!ev) ev = runEvaluationSnapshot(ctx);
-      const phd = buildPhdRewriteResult(ev, null);
-      emit({
-        type: 'tool-result',
-        toolName: 'rewrite_phd_style',
-        label: getToolLabel('rewrite_phd_style'),
-        summary: summarizeToolResult('rewrite_phd_style', phd)
-      });
-
-      if (phd.hasEssay) {
-        sections.push(
-          '### Bản biên tập theo PhD Academic Writing Style',
-          ...phd.paragraphs.slice(0, 2).map((p) => `> ${p.text}`),
-          phd.paragraphs.length > 2 ? `*(Hiển thị 2 đoạn đầu — toàn bộ ${phd.paragraphs.length} đoạn đã sẵn sàng trong thẻ Áp dụng phía dưới.)*` : ''
-        );
-        if ((phd.keyChanges || []).length) {
-          sections.push(
-            '**Lý do chọn từ & cấu trúc học thuật:**',
-            ...phd.keyChanges.slice(0, 5).map(
-              (ch) => `- \`${ch.original}\` → **${ch.replacement}**: ${ch.whyUse || ch.reason}`
-            )
-          );
-        }
-        if (enabled.has('propose_editor_edit') && phd.fullRewrittenText) {
-          const proposal = {
-            id: `prop_${Date.now()}_phd`,
-            mode: 'replace_essay',
-            title: 'Áp dụng bản biên tập PhD Academic Style vào khung viết',
-            targetText: '',
-            newText: phd.fullRewrittenText,
-            rationale:
-              'Nâng cấp trực tiếp trên ý tưởng & số liệu gốc của bài viết theo văn phong học thuật bậc Tiến sĩ (danh từ hóa, collocation chuyên sâu, hedging).'
-          };
-          emit({ type: 'tool-call', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit') });
-          emit({ type: 'tool-result', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit'), summary: proposal.title });
-          emit({ type: 'editor-proposal', proposal });
-        }
       }
     }
   }
 
-  if (!sections.length) {
-    sections.push(
-      `Tôi là **${agentConfig.name}**. Bạn có thể chọn đề bài, nhập bài viết ở cột trái rồi yêu cầu tôi lập dàn ý, chấm điểm 4 tiêu chí, bóc tách lỗi, giải thích lý do chọn từ hoặc biên tập theo PhD Academic Style.`
-    );
+  if (explicitErrors && enabled.has('explain_errors')) {
+    emit({ type: 'tool-call', toolName: 'explain_errors', label: getToolLabel('explain_errors') });
+    if (!ev) ev = runEvaluationSnapshot(ctx);
+    const anns = ev?.annotations || [];
+    emit({
+      type: 'tool-result',
+      toolName: 'explain_errors',
+      label: getToolLabel('explain_errors'),
+      summary: `${anns.length} lỗi`
+    });
+    if (anns.length) {
+      sections.push(
+        `### Lỗi bóc tách từ bài viết (${anns.length})`,
+        ...anns.slice(0, 6).map((a, i) => `${i + 1}. **[${a.categoryLabel}]** \`${a.spanText}\` → \`${a.suggestion}\` — ${a.reason}`)
+      );
+    }
   }
 
-  const finalText = sections.filter(Boolean).join('\n\n');
-  // Emit smoothly in small readable chunks
-  const chunkSize = 180;
-  for (let i = 0; i < finalText.length; i += chunkSize) {
-    emit({ type: 'text-delta', text: finalText.slice(i, i + chunkSize) });
+  if (explicitVocab && enabled.has('upgrade_vocabulary')) {
+    emit({ type: 'tool-call', toolName: 'upgrade_vocabulary', label: getToolLabel('upgrade_vocabulary') });
+    if (!ev) ev = runEvaluationSnapshot(ctx);
+    const upgrades = ev?.criteria?.lexical?.wordUpgrades || [];
+    emit({
+      type: 'tool-result',
+      toolName: 'upgrade_vocabulary',
+      label: getToolLabel('upgrade_vocabulary'),
+      summary: `${upgrades.length} gợi ý`
+    });
+    if (upgrades.length) {
+      sections.push(
+        `### Gợi ý nâng cấp từ vựng & Lý do nên dùng từ này (${upgrades.length})`,
+        ...upgrades.slice(0, 6).map((u, i) => `${i + 1}. \`${u.original}\` → **${u.upgrade}**: ${u.whyUse}`)
+      );
+    }
   }
-  emit({ type: 'done', mode: 'local-fallback', model: agentConfig.model });
+
+  if (explicitPhd && enabled.has('rewrite_phd_style')) {
+    emit({ type: 'tool-call', toolName: 'rewrite_phd_style', label: getToolLabel('rewrite_phd_style') });
+    if (!ev) ev = runEvaluationSnapshot(ctx);
+    const phd = buildPhdRewriteResult(ev, null);
+    emit({
+      type: 'tool-result',
+      toolName: 'rewrite_phd_style',
+      label: getToolLabel('rewrite_phd_style'),
+      summary: summarizeToolResult('rewrite_phd_style', phd)
+    });
+    if (phd.hasEssay) {
+      sections.push('### Bài chỉnh theo PhD Academic Style', ...phd.paragraphs.slice(0, 2).map((p) => `> ${p.text}`));
+      if (enabled.has('propose_editor_edit') && phd.fullRewrittenText) {
+        const proposal = {
+          id: `prop_${Date.now()}_phd`,
+          mode: 'replace_essay',
+          title: 'Áp dụng bản PhD Academic Style vào khung viết',
+          targetText: '',
+          newText: phd.fullRewrittenText,
+          rationale: 'Biên tập trực tiếp trên lập luận gốc theo văn phong học thuật bậc Tiến sĩ.'
+        };
+        emit({ type: 'tool-call', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit') });
+        emit({ type: 'tool-result', toolName: 'propose_editor_edit', label: getToolLabel('propose_editor_edit'), summary: proposal.title });
+        emit({ type: 'editor-proposal', proposal });
+      }
+    }
+  }
+
+  emit({ type: 'text-delta', text: sections.join('\n\n') });
+  emit({ type: 'done', mode: 'local-tool', model: agentConfig.model });
 }
 
 /**
- * Executes an AI Agent turn via Vercel AI SDK v7 ToolLoopAgent + AI Gateway,
- * with automatic zero-crash fallback to Local Coach Agent if AI Gateway credentials/credits
- * are not yet active.
+ * Tests a user-configured AI provider connection with a minimal 1-word generation check.
  */
-async function runAgentStream({ agent: rawAgent, context: rawContext, messages: rawMessages, emit }) {
+async function testAiConnection(connectionRaw) {
+  const conn = sanitizeConnection(connectionRaw);
+  const resolved = await resolveLanguageModel(conn, { model: conn.model || DEFAULT_MODEL_ID });
+  if (!resolved) {
+    return {
+      ok: false,
+      error: 'Vui lòng nhập API Key cho nhà cung cấp AI đã chọn.'
+    };
+  }
+
+  try {
+    const { generateText } = await import('ai');
+    const result = await generateText({
+      model: resolved.modelInstance,
+      prompt: 'Reply with OK',
+      maxOutputTokens: 16
+    });
+    return {
+      ok: true,
+      provider: resolved.provider,
+      providerLabel: resolved.providerLabel,
+      modelId: resolved.modelId,
+      sample: String(result.text || 'OK').trim().slice(0, 40)
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      provider: resolved.provider,
+      providerLabel: resolved.providerLabel,
+      modelId: resolved.modelId,
+      error: formatProviderError(err, resolved.providerLabel)
+    };
+  }
+}
+
+/**
+ * Executes an AI Agent turn via Vercel AI SDK v7 ToolLoopAgent across ANY connected real LLM
+ * (Google Gemini, Groq, Anthropic Claude, OpenAI ChatGPT, OpenRouter, or Vercel AI Gateway).
+ */
+async function runAgentStream({ agent: rawAgent, context: rawContext, messages: rawMessages, connection: rawConnection, emit }) {
   const agentConfig = sanitizeAgentConfig(rawAgent);
   const ctx = sanitizeContext(rawContext);
   const messages = sanitizeMessages(rawMessages);
+  const conn = sanitizeConnection(rawConnection);
 
   if (!messages.length) {
     emit({ type: 'error', message: 'Vui lòng nhập nội dung yêu cầu cho AI Agent.' });
     return;
   }
 
-  const authStatus = getGatewayAuthStatus();
-  if (!authStatus.configured) {
-    await runLocalFallbackAgent({
+  const resolved = await resolveLanguageModel(conn, agentConfig);
+  if (!resolved) {
+    await runUnconnectedHandler({
       agentConfig,
       ctx,
       messages,
       emit,
-      fallbackReason: 'Đang chạy Agent cục bộ miễn phí · Tự động kết nối Vercel AI Gateway khi triển khai có OIDC/API Key'
+      reason: 'Chưa cấu hình API Key hoặc Vercel AI Gateway credit.',
+      explicitProviderError: false
     });
     return;
   }
 
   let emittedAnyText = false;
   let emittedMeta = false;
+  const isUserByok = Boolean(conn.apiKey && conn.provider !== 'auto');
 
   try {
     const aiMod = await import('ai');
@@ -989,10 +1212,10 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
     });
 
     const instructions = buildSystemInstructions(agentConfig, ctx);
-
     let streamError = null;
+
     const loopAgent = new ToolLoopAgent({
-      model: agentConfig.model,
+      model: resolved.modelInstance,
       instructions,
       tools,
       stopWhen: isStepCount(6),
@@ -1002,6 +1225,7 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
     });
 
     const streamResult = await loopAgent.stream({ messages });
+    const modeTag = `${resolved.providerLabel} · ${resolved.modelId}`;
 
     for await (const part of streamResult.stream) {
       if (part.type === 'text-delta' && part.text) {
@@ -1009,10 +1233,11 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
           emittedMeta = true;
           emit({
             type: 'meta',
-            mode: 'gateway',
-            model: agentConfig.model,
+            mode: 'llm',
+            provider: resolved.provider,
+            model: resolved.modelId,
             agentName: agentConfig.name,
-            notice: `${AVAILABLE_MODELS.find((m) => m.id === agentConfig.model)?.label || agentConfig.model} · Vercel AI Gateway`
+            modeLabel: modeTag
           });
         }
         emittedAnyText = true;
@@ -1022,10 +1247,11 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
           emittedMeta = true;
           emit({
             type: 'meta',
-            mode: 'gateway',
-            model: agentConfig.model,
+            mode: 'llm',
+            provider: resolved.provider,
+            model: resolved.modelId,
             agentName: agentConfig.name,
-            notice: `${AVAILABLE_MODELS.find((m) => m.id === agentConfig.model)?.label || agentConfig.model} · Vercel AI Gateway`
+            modeLabel: modeTag
           });
         }
         emit({
@@ -1041,33 +1267,34 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
           summary: summarizeToolResult(part.toolName, part.output)
         });
       } else if (part.type === 'error') {
-        throw part.error || streamError || new Error('AI Gateway stream error');
+        throw part.error || streamError || new Error('LLM stream error');
       }
     }
 
     if (streamError && !emittedAnyText) {
       throw streamError;
     }
-
     if (!emittedAnyText && sideEffects.length === 0) {
-      throw new Error('Empty response from AI Gateway');
+      throw new Error('Empty response from model');
     }
 
-    emit({ type: 'done', mode: 'gateway', model: agentConfig.model });
+    emit({ type: 'done', mode: 'llm', provider: resolved.provider, model: resolved.modelId });
   } catch (err) {
     if (!emittedAnyText) {
-      await runLocalFallbackAgent({
+      await runUnconnectedHandler({
         agentConfig,
         ctx,
         messages,
         emit,
-        fallbackReason: formatLocalFallbackReason(err)
+        reason: formatProviderError(err, resolved.providerLabel),
+        explicitProviderError: isUserByok
       });
     } else {
       emit({
         type: 'done',
-        mode: 'gateway',
-        model: agentConfig.model
+        mode: 'llm',
+        provider: resolved.provider,
+        model: resolved.modelId
       });
     }
   }
@@ -1076,21 +1303,27 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
 function getAgentCatalogPayload() {
   return {
     models: AVAILABLE_MODELS,
+    providers: PROVIDER_CATALOG,
     defaultModel: DEFAULT_MODEL_ID,
     tools: AVAILABLE_TOOLS,
     defaultAgents: DEFAULT_AGENTS,
-    gateway: getGatewayAuthStatus()
+    gateway: getServerAiStatus()
   };
 }
 
 module.exports = {
   AVAILABLE_MODELS,
+  PROVIDER_CATALOG,
   AVAILABLE_TOOLS,
   DEFAULT_AGENTS,
   DEFAULT_MODEL_ID,
-  getGatewayAuthStatus,
+  getServerAiStatus,
   getAgentCatalogPayload,
   sanitizeAgentConfig,
+  sanitizeConnection,
+  pickModelForProvider,
+  resolveLanguageModel,
   executeGenerateOutline,
+  testAiConnection,
   runAgentStream
 };

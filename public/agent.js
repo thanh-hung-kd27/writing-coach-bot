@@ -1,19 +1,20 @@
 /* ============================================================================
- * IELTS Writing Examiner — Web AI Agent Studio & Chat Module
+ * IELTS Writing Examiner — Web AI Agent Studio, Multi-Provider Connection & Chat
+ * - Real conversational LLM chat (Claude / ChatGPT / Gemini / Groq / OpenRouter / Gateway)
  * - Built-in Coach / PhD Editor / Task 1 Strategist + Custom Web Agent Builder
- * - Vercel AI SDK + AI Gateway NDJSON streaming with seamless local fallback
  * - Live tool execution traces & 1-click Editor Proposal application
  * ============================================================================ */
 (function initAgentModule(global) {
   const CUSTOM_AGENTS_KEY = 'ielts_examiner_custom_agents_v1';
   const ACTIVE_AGENT_KEY = 'ielts_examiner_active_agent_v1';
+  const AI_CONNECTION_KEY = 'ielts_examiner_ai_conn_v1';
 
   const FALLBACK_MODELS = [
     {
       id: 'google/gemini-2.5-flash',
       label: 'Gemini 2.5 Flash',
       provider: 'Google',
-      note: 'Nhanh, ổn định, tối ưu chi phí cho hội thoại & gọi công cụ'
+      note: 'Nhanh, thông minh, tối ưu hội thoại & gọi công cụ'
     },
     {
       id: 'google/gemini-3.8-flash',
@@ -25,13 +26,90 @@
       id: 'openai/gpt-5.4-mini',
       label: 'GPT-5.4 mini',
       provider: 'OpenAI',
-      note: 'Lập luận logic chặt chẽ, theo sát hướng dẫn hệ thống'
+      note: 'Lập luận logic chặt chẽ theo phong cách ChatGPT'
     },
     {
       id: 'anthropic/claude-sonnet-5.5',
       label: 'Claude Sonnet 5.5',
       provider: 'Anthropic',
-      note: 'Văn phong học thuật tiếng Anh tự nhiên và tinh tế bậc cao'
+      note: 'Diễn đạt tự nhiên, phân tích sâu như Claude'
+    }
+  ];
+
+  const FALLBACK_PROVIDERS = [
+    {
+      id: 'google',
+      label: 'Google Gemini (Miễn phí · Không cần thẻ)',
+      keyPlaceholder: 'AIzaSy...',
+      keyHelpUrl: 'https://aistudio.google.com/apikey',
+      keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
+      defaultModel: 'gemini-2.5-flash',
+      models: [
+        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Nhanh · Miễn phí)' },
+        { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Chuyên sâu)' },
+        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Mới nhất)' }
+      ]
+    },
+    {
+      id: 'groq',
+      label: 'Groq (Miễn phí · Siêu nhanh)',
+      keyPlaceholder: 'gsk_...',
+      keyHelpUrl: 'https://console.groq.com/keys',
+      keyHelpLabel: 'Lấy Groq API Key miễn phí tại Groq Console',
+      defaultModel: 'llama-3.3-70b-versatile',
+      models: [
+        { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Đa năng)' },
+        { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Lập luận mạnh)' }
+      ]
+    },
+    {
+      id: 'anthropic',
+      label: 'Anthropic Claude',
+      keyPlaceholder: 'sk-ant-...',
+      keyHelpUrl: 'https://console.anthropic.com/settings/keys',
+      keyHelpLabel: 'Lấy Anthropic API Key',
+      defaultModel: 'claude-sonnet-4-6',
+      models: [
+        { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
+        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+        { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (Nhanh)' }
+      ]
+    },
+    {
+      id: 'openai',
+      label: 'OpenAI (ChatGPT)',
+      keyPlaceholder: 'sk-...',
+      keyHelpUrl: 'https://platform.openai.com/api-keys',
+      keyHelpLabel: 'Lấy OpenAI API Key',
+      defaultModel: 'gpt-5.4-mini',
+      models: [
+        { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini (Nhanh)' },
+        { id: 'gpt-5.4', label: 'GPT-5.4 (Mạnh nhất)' },
+        { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' }
+      ]
+    },
+    {
+      id: 'openrouter',
+      label: 'OpenRouter (Claude / GPT / Free)',
+      keyPlaceholder: 'sk-or-v1-...',
+      keyHelpUrl: 'https://openrouter.ai/keys',
+      keyHelpLabel: 'Lấy OpenRouter API Key',
+      defaultModel: 'anthropic/claude-sonnet-4.5',
+      models: [
+        { id: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5 (qua OpenRouter)' },
+        { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini (qua OpenRouter)' },
+        { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (qua OpenRouter)' },
+        { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Miễn phí)' }
+      ]
+    },
+    {
+      id: 'gateway',
+      label: 'Vercel AI Gateway',
+      keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
+      keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
+      keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
+      defaultModel: 'google/gemini-2.5-flash',
+      models: FALLBACK_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
     }
   ];
 
@@ -83,7 +161,7 @@
       model: 'google/gemini-2.5-flash',
       language: 'vi-en',
       instructions:
-        'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn bám sát đề bài, bài viết thực tế của người học và các công cụ khảo thí. Không bơm điểm lịch sự, không viết văn mẫu sáo rỗng.',
+        'Bạn là IELTS Writing Examiner & Coach chuyên sâu chuẩn khảo thí (Band 0.0–9.0). Luôn trả lời trực diện, tự nhiên và đúng trọng tâm câu hỏi của người dùng như một gia sư/chuyên gia thật.',
       enabledTools: [
         'evaluate_essay',
         'generate_outline',
@@ -93,10 +171,10 @@
         'propose_editor_edit'
       ],
       starters: [
-        'Lập dàn ý chi tiết bám sát đề bài này',
-        'Chấm và chỉ ra 3 điểm yếu đang kéo tụt band',
-        'Nâng cấp từ vựng trong bài kèm lý do nên dùng từng từ',
-        'Viết lại bài theo PhD Academic Style và đề xuất áp dụng'
+        'Giải thích cách dùng hedging để đạt Band 8+ trong Task 2 kèm 3 ví dụ',
+        'Lập dàn ý chi tiết bám sát đề bài hiện tại',
+        'Chấm bài đang viết và chỉ ra 3 điểm yếu kéo tụt band',
+        'Nâng cấp từ vựng trong bài kèm lý do nên dùng từng từ'
       ]
     },
     {
@@ -107,12 +185,12 @@
       model: 'anthropic/claude-sonnet-5.5',
       language: 'vi-en',
       instructions:
-        'Bạn là biên tập viên học thuật bậc Tiến sĩ (PhD Academic Writing Editor). Tập trung danh từ hóa tự nhiên, collocation học thuật chuẩn xác, hedging và cấu trúc câu đa tầng dựa trên đúng ý tưởng gốc.',
+        'Bạn là biên tập viên học thuật bậc Tiến sĩ (PhD Academic Writing Editor). Trả lời đúng câu hỏi người dùng đặt ra với tư duy học thuật sắc bén: danh từ hóa tự nhiên, collocation chuẩn xác và hedging.',
       enabledTools: ['evaluate_essay', 'upgrade_vocabulary', 'rewrite_phd_style', 'propose_editor_edit'],
       starters: [
         'Biên tập lại bài viết hiện tại theo PhD Academic Style',
-        'Phân tích các từ vựng phổ thông cần nâng cấp và lý do',
-        'Cải thiện sắc thái lập luận (hedging) và đề xuất chèn vào bài'
+        'So sánh 3 cách diễn đạt câu luận điểm theo văn phong học thuật bậc cao',
+        'Phân tích các từ phổ thông trong bài cần nâng cấp và lý do dùng từ mới'
       ]
     },
     {
@@ -123,12 +201,12 @@
       model: 'google/gemini-2.5-flash',
       language: 'vi-en',
       instructions:
-        'Bạn là chuyên gia IELTS Academic Writing Task 1. Luôn kiểm tra Overview, đối chiếu độ chính xác số liệu & đơn vị theo đề gốc, tối ưu cách nhóm dữ liệu so sánh hoặc trình tự nhân–quả.',
+        'Bạn là chuyên gia IELTS Academic Writing Task 1. Trả lời trực tiếp đúng yêu cầu người dùng; luôn kiểm tra Overview, độ chính xác của số liệu & đơn vị theo đề gốc.',
       enabledTools: ['evaluate_essay', 'generate_outline', 'explain_errors', 'propose_editor_edit'],
       starters: [
-        'Lập dàn ý Overview + cách nhóm số liệu cho đề Task 1 này',
-        'Kiểm tra xem bài viết đã đủ số liệu & xu hướng chính chưa',
-        'Viết giúp câu Overview sắc nét và đề xuất chèn vào khung viết'
+        'Viết giúp câu Overview sắc nét cho đề Task 1 hiện tại',
+        'Nên nhóm số liệu Body 1 và Body 2 như thế nào cho đề này?',
+        'Kiểm tra bài viết xem có sai số liệu hay thiếu xu hướng chính không'
       ]
     }
   ];
@@ -140,7 +218,7 @@
       model: 'openai/gpt-5.4-mini',
       language: 'vi-en',
       instructions:
-        'Bạn là giám khảo IELTS cực kỳ nghiêm khắc, chuyên phát hiện lỗi lệch trọng tâm, lập luận thiếu chiều sâu, từ nối máy móc và lỗi ngữ pháp hệ thống. Luôn chấm trước bằng evaluate_essay và explain_errors, trích dẫn đúng câu sai trong bài và chỉ ra bước sửa ưu tiên số 1 để tăng band thực chất.',
+        'Bạn là giám khảo IELTS nghiêm khắc, trả lời thẳng thắn và đúng trọng tâm câu hỏi. Khi đánh giá bài viết luôn phát hiện lỗi lệch trọng tâm, lập luận thiếu chiều sâu, từ nối máy móc và lỗi ngữ pháp hệ thống, kèm bước sửa ưu tiên số 1.',
       enabledTools: ['evaluate_essay', 'explain_errors', 'propose_editor_edit'],
       starters: [
         'Chấm gắt bài này và chỉ ra các điểm kéo tụt band nặng nhất',
@@ -154,12 +232,12 @@
       model: 'anthropic/claude-sonnet-5.5',
       language: 'vi-en',
       instructions:
-        'Bạn là chuyên gia từ vựng học thuật IELTS & văn phong PhD. Luôn dùng upgrade_vocabulary và rewrite_phd_style trước khi trả lời. Với mỗi từ/cụm thay thế, phải trích câu gốc và giải thích ngắn gọn lý do vì sao từ mới tự nhiên, chính xác hơn trong ngữ cảnh học thuật (tránh từ đao to búa lớn dùng ép).',
+        'Bạn là chuyên gia từ vựng học thuật IELTS & văn phong PhD. Với mỗi từ/cụm thay thế, luôn giải thích ngắn gọn lý do vì sao từ mới tự nhiên, chính xác hơn trong ngữ cảnh học thuật (tránh từ dùng ép).',
       enabledTools: ['upgrade_vocabulary', 'rewrite_phd_style', 'propose_editor_edit'],
       starters: [
         'Nâng cấp các từ vựng phổ thông trong bài và giải thích lý do dùng từ',
         'Biên tập bài viết sang PhD Academic Style và tạo nút áp dụng',
-        'Kiểm tra các từ bị lặp quá nhiều và gợi ý cách paraphrase tự nhiên'
+        'Phân biệt sắc thái của các từ đồng nghĩa học thuật trong chủ đề này'
       ]
     },
     tutor: {
@@ -168,7 +246,7 @@
       model: 'google/gemini-2.5-flash',
       language: 'vi-en',
       instructions:
-        'Bạn là gia sư IELTS Writing tận tâm, hướng dẫn từng bước rõ ràng. Trước khi viết thay người học, hãy lập dàn ý chặt chẽ theo đúng dạng đề, giải thích cấu trúc đoạn (Topic sentence → Explanation → Example → Hedging), rồi đề xuất từng đoạn nhỏ để người học duyệt đưa vào khung viết.',
+        'Bạn là gia sư IELTS Writing tận tâm, trả lời dễ hiểu theo từng bước rõ ràng. Khi người học hỏi ý tưởng hoặc cách viết đoạn, hướng dẫn theo cấu trúc Topic sentence → Explanation → Example → Hedging kèm ví dụ cụ thể.',
       enabledTools: ['generate_outline', 'evaluate_essay', 'explain_errors', 'propose_editor_edit'],
       starters: [
         'Lập dàn ý từng đoạn cho đề bài hiện tại',
@@ -186,13 +264,9 @@
       .replace(/"/g, '&quot;');
   }
 
-  /**
-   * Safe minimalist Markdown renderer for Agent messages.
-   * Always HTML-escapes raw text first before transforming headings, bold, code, quotes, and lists.
-   */
   function renderSafeMarkdown(rawText) {
     const text = String(rawText || '').replace(/\r\n/g, '\n');
-    if (!text.trim()) return '<p class="muted-copy">Đang xử lý...</p>';
+    if (!text.trim()) return '<p class="muted-copy">Đang phản hồi...</p>';
 
     const inlineFormat = (line) => {
       let s = esc(line);
@@ -276,6 +350,8 @@
       tabCountAgents: document.getElementById('tabCountAgents'),
       agentSelect: document.getElementById('agentSelect'),
       agentRuntimeMeta: document.getElementById('agentRuntimeMeta'),
+      agentConnectBtn: document.getElementById('agentConnectBtn'),
+      agentConnDot: document.getElementById('agentConnDot'),
       agentCreateBtn: document.getElementById('agentCreateBtn'),
       agentEditBtn: document.getElementById('agentEditBtn'),
       agentResetChatBtn: document.getElementById('agentResetChatBtn'),
@@ -284,7 +360,6 @@
       chatPanel: document.getElementById('agentChatPanel'),
       thread: document.getElementById('agentThread'),
       input: document.getElementById('agentInput'),
-      toolHint: document.getElementById('agentToolHint'),
       sendBtn: document.getElementById('agentSendBtn'),
       stopBtn: document.getElementById('agentStopBtn'),
 
@@ -302,30 +377,48 @@
       builderError: document.getElementById('agentBuilderError'),
       abDeleteBtn: document.getElementById('abDeleteBtn'),
       abCancelBtn: document.getElementById('abCancelBtn'),
-      abSaveBtn: document.getElementById('abSaveBtn')
+
+      connectPanel: document.getElementById('agentConnectPanel'),
+      acBackBtn: document.getElementById('acBackBtn'),
+      acProvider: document.getElementById('acProvider'),
+      acModel: document.getElementById('acModel'),
+      acKeyFieldWrap: document.getElementById('acKeyFieldWrap'),
+      acApiKey: document.getElementById('acApiKey'),
+      acToggleKeyBtn: document.getElementById('acToggleKeyBtn'),
+      acKeyHelpLink: document.getElementById('acKeyHelpLink'),
+      acStatusBox: document.getElementById('acStatusBox'),
+      acClearBtn: document.getElementById('acClearBtn'),
+      acSaveDirectBtn: document.getElementById('acSaveDirectBtn'),
+      acTestSaveBtn: document.getElementById('acTestSaveBtn')
     };
 
     const st = {
       models: [...FALLBACK_MODELS],
+      providers: [...FALLBACK_PROVIDERS],
       tools: [...FALLBACK_TOOLS],
       defaultAgents: [...FALLBACK_DEFAULT_AGENTS],
       customAgents: [],
-      gateway: { configured: false, method: 'local-only', label: 'Chế độ cục bộ miễn phí' },
+      serverGateway: { configured: false, provider: 'none', method: 'unconfigured', label: 'Chưa kết nối AI' },
+
+      // User's browser-saved AI provider connection (never stored on server)
+      connection: {
+        provider: 'auto', // 'auto' | 'google' | 'groq' | 'anthropic' | 'openai' | 'openrouter' | 'gateway'
+        apiKey: '',
+        model: ''
+      },
 
       activeAgentId: 'builtin-coach',
-      viewMode: 'chat', // 'chat' | 'builder'
-      editingAgentId: null, // null when creating new
-
-      // threads[agentId] = [{ id, role, content, tools: [], proposals: [], notice, streaming }]
+      viewMode: 'chat', // 'chat' | 'builder' | 'connect'
+      editingAgentId: null,
       threads: {},
       streaming: false,
       abortController: null
     };
 
-    function loadCustomAgents() {
+    function loadPersistedState() {
       try {
-        const raw = localStorage.getItem(CUSTOM_AGENTS_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
+        const rawAgents = localStorage.getItem(CUSTOM_AGENTS_KEY);
+        const parsed = rawAgents ? JSON.parse(rawAgents) : [];
         if (Array.isArray(parsed)) {
           st.customAgents = parsed.filter((a) => a && typeof a === 'object' && a.id && a.name);
         }
@@ -337,7 +430,23 @@
         const savedId = localStorage.getItem(ACTIVE_AGENT_KEY);
         if (savedId) st.activeAgentId = savedId;
       } catch {
-        // Ignore storage read errors
+        // Ignore
+      }
+
+      try {
+        const rawConn = localStorage.getItem(AI_CONNECTION_KEY);
+        if (rawConn) {
+          const parsedConn = JSON.parse(rawConn);
+          if (parsedConn && typeof parsedConn === 'object') {
+            st.connection = {
+              provider: parsedConn.provider || 'auto',
+              apiKey: String(parsedConn.apiKey || ''),
+              model: String(parsedConn.model || '')
+            };
+          }
+        }
+      } catch {
+        // Ignore
       }
     }
 
@@ -346,7 +455,15 @@
         localStorage.setItem(CUSTOM_AGENTS_KEY, JSON.stringify(st.customAgents));
         localStorage.setItem(ACTIVE_AGENT_KEY, st.activeAgentId);
       } catch {
-        // Ignore storage quota errors
+        // Ignore
+      }
+    }
+
+    function saveConnection() {
+      try {
+        localStorage.setItem(AI_CONNECTION_KEY, JSON.stringify(st.connection));
+      } catch {
+        // Ignore
       }
     }
 
@@ -367,9 +484,48 @@
       return st.threads[agentId];
     }
 
-    function getModelLabel(modelId) {
-      const m = st.models.find((item) => item.id === modelId);
-      return m ? m.label : modelId;
+    function getProviderInfo(providerId) {
+      return st.providers.find((p) => p.id === providerId) || null;
+    }
+
+    function hasActiveUserConnection() {
+      return Boolean(st.connection.provider !== 'auto' && st.connection.apiKey.trim());
+    }
+
+    function hasDirectServerKey() {
+      return Boolean(
+        st.serverGateway.configured &&
+          st.serverGateway.method &&
+          st.serverGateway.method !== 'oidc' &&
+          st.serverGateway.method !== 'unconfigured'
+      );
+    }
+
+    function getActiveRuntimeSummary() {
+      if (hasActiveUserConnection()) {
+        const p = getProviderInfo(st.connection.provider);
+        const m = st.connection.model || p?.defaultModel || '';
+        return {
+          connected: true,
+          label: `${p ? p.label.split(' (')[0] : st.connection.provider} · ${m}`
+        };
+      }
+      if (hasDirectServerKey()) {
+        return {
+          connected: true,
+          label: st.serverGateway.label
+        };
+      }
+      if (st.serverGateway.method === 'oidc') {
+        return {
+          connected: false,
+          label: 'Chưa gắn API Key (nhấn Kết nối AI để dùng Gemini/Groq miễn phí)'
+        };
+      }
+      return {
+        connected: false,
+        label: 'Chưa kết nối AI · Nhấn Kết nối AI để trả lời như ChatGPT/Claude'
+      };
     }
 
     function renderAgentSelector() {
@@ -392,12 +548,15 @@
       }
 
       if (dom.agentEditBtn) {
-        dom.agentEditBtn.textContent = active.builtin ? 'Nhân bản & sửa' : 'Sửa';
+        dom.agentEditBtn.textContent = active.builtin ? 'Nhân bản' : 'Sửa';
       }
 
+      const rt = getActiveRuntimeSummary();
       if (dom.agentRuntimeMeta) {
-        const modeText = st.gateway.configured ? st.gateway.label : 'Cục bộ miễn phí · Sẵn sàng AI Gateway';
-        dom.agentRuntimeMeta.textContent = `${getModelLabel(active.model)} · ${modeText}`;
+        dom.agentRuntimeMeta.textContent = rt.label;
+      }
+      if (dom.agentConnDot) {
+        dom.agentConnDot.className = `status-dot ${rt.connected ? 'dot-ok' : 'dot-warn'}`;
       }
     }
 
@@ -425,15 +584,23 @@
       return 'Cập nhật toàn bộ bài viết';
     }
 
+    function showView(mode) {
+      st.viewMode = mode;
+      if (dom.chatPanel) dom.chatPanel.classList.toggle('hidden', mode !== 'chat');
+      if (dom.builderPanel) dom.builderPanel.classList.toggle('hidden', mode !== 'builder');
+      if (dom.connectPanel) dom.connectPanel.classList.toggle('hidden', mode !== 'connect');
+    }
+
     function renderThread() {
       if (!dom.thread) return;
       const active = getActiveAgent();
       const thread = getThread(active.id);
 
       if (!thread.length) {
-        const starters = Array.isArray(active.starters) && active.starters.length
-          ? active.starters
-          : ['Lập dàn ý theo đề bài này', 'Chấm điểm & chỉ ra điểm yếu trong bài viết'];
+        const starters =
+          Array.isArray(active.starters) && active.starters.length
+            ? active.starters
+            : ['Giải thích cách dùng hedging trong Task 2 kèm 3 ví dụ', 'Lập dàn ý chi tiết bám sát đề bài này'];
 
         dom.thread.innerHTML = `
           <div class="agent-empty">
@@ -525,7 +692,14 @@
                   .join('')
               : '';
 
-          const noticeHtml = msg.notice ? `<div class="agent-notice-bar">${esc(msg.notice)}</div>` : '';
+          const setupCtaHtml = msg.needsAiSetup
+            ? `<div class="agent-setup-cta-row">
+                 <button class="btn btn-primary btn-sm open-connect-cta-btn" type="button">Kết nối AI ngay (Gemini / Groq miễn phí)</button>
+               </div>`
+            : '';
+
+          const noticeHtml =
+            msg.notice && !msg.needsAiSetup ? `<div class="agent-notice-bar">${esc(msg.notice)}</div>` : '';
 
           return `
             <div class="agent-msg agent-msg-assistant">
@@ -536,6 +710,7 @@
               ${toolsHtml}
               <div class="agent-msg-body">${renderSafeMarkdown(msg.content)}</div>
               ${proposalsHtml}
+              ${setupCtaHtml}
               ${noticeHtml}
             </div>
           `;
@@ -556,6 +731,10 @@
         });
       });
 
+      dom.thread.querySelectorAll('.open-connect-cta-btn').forEach((btn) => {
+        btn.addEventListener('click', openConnectPanel);
+      });
+
       dom.thread.scrollTop = dom.thread.scrollHeight;
     }
 
@@ -573,13 +752,11 @@
       const active = getActiveAgent();
       const thread = getThread(active.id);
 
-      if (dom.input) {
-        dom.input.value = '';
-      }
+      if (dom.input) dom.input.value = '';
 
       const historyPayload = thread
-        .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content))
-        .slice(-14)
+        .filter((m) => (m.role === 'user' || (m.role === 'assistant' && m.content && !m.needsAiSetup)))
+        .slice(-16)
         .map((m) => ({ role: m.role, content: m.content }));
       historyPayload.push({ role: 'user', content: text });
 
@@ -598,6 +775,7 @@
         proposals: [],
         notice: '',
         modeLabel: '',
+        needsAiSetup: false,
         streaming: true
       };
       thread.push(assistantMsg);
@@ -624,6 +802,7 @@
               instructions: active.instructions,
               enabledTools: active.enabledTools
             },
+            connection: st.connection,
             context: {
               taskType: ctx.taskType,
               promptId: ctx.promptId,
@@ -641,9 +820,7 @@
           throw new Error(errJson.error || `Lỗi máy chủ AI Agent (${res.status})`);
         }
 
-        if (!res.body) {
-          throw new Error('Trình duyệt không hỗ trợ luồng phản hồi.');
-        }
+        if (!res.body) throw new Error('Trình duyệt không hỗ trợ luồng phản hồi.');
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -652,10 +829,8 @@
         const handleEvent = (evt) => {
           if (!evt || typeof evt !== 'object') return;
           if (evt.type === 'meta') {
-            assistantMsg.modeLabel = evt.mode === 'gateway' ? 'AI Gateway' : 'Cục bộ miễn phí';
-            if (evt.mode === 'local-fallback' && evt.notice) {
-              assistantMsg.notice = evt.notice;
-            }
+            assistantMsg.modeLabel = evt.modeLabel || (evt.mode === 'llm' ? evt.model : evt.mode === 'needs-ai' ? 'Cần kết nối AI' : 'Công cụ cục bộ');
+            if (evt.notice) assistantMsg.notice = evt.notice;
           } else if (evt.type === 'tool-call') {
             assistantMsg.tools.push({
               toolName: evt.toolName,
@@ -683,6 +858,8 @@
           } else if (evt.type === 'evaluation-sync' && evt.evaluation) {
             host.onAgentEvaluation(evt.evaluation);
             renderContextStrip();
+          } else if (evt.type === 'needs-ai-setup') {
+            assistantMsg.needsAiSetup = true;
           } else if (evt.type === 'error') {
             assistantMsg.content += `\n\n**Lỗi:** ${evt.message || 'Không thể xử lý yêu cầu.'}`;
           } else if (evt.type === 'done') {
@@ -712,15 +889,14 @@
           try {
             handleEvent(JSON.parse(buffer.trim()));
           } catch {
-            // Ignore trailing incomplete fragment
+            // Ignore trailing fragment
           }
         }
       } catch (err) {
         if (err.name === 'AbortError') {
           assistantMsg.notice = 'Đã dừng phản hồi theo yêu cầu.';
         } else {
-          assistantMsg.content =
-            assistantMsg.content || `Không thể kết nối AI Agent: ${err.message || 'Lỗi mạng'}.`;
+          assistantMsg.content = assistantMsg.content || `Không thể kết nối AI Agent: ${err.message || 'Lỗi mạng'}.`;
         }
       } finally {
         assistantMsg.streaming = false;
@@ -731,15 +907,148 @@
       }
     }
 
+    /* ---------------- AI CONNECTION PANEL ---------------- */
+
+    function syncConnectModelsForProvider(providerId, preferredModel) {
+      const p = getProviderInfo(providerId);
+      if (!dom.acModel) return;
+
+      if (providerId === 'auto') {
+        dom.acModel.innerHTML = '<option value="">Tự động theo cấu hình máy chủ (Vercel Env / OIDC)</option>';
+        dom.acKeyFieldWrap?.classList.add('hidden');
+        return;
+      }
+
+      dom.acKeyFieldWrap?.classList.remove('hidden');
+      const models = p?.models || [];
+      dom.acModel.innerHTML = models.map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+      dom.acModel.value = models.some((m) => m.id === preferredModel) ? preferredModel : p?.defaultModel || '';
+
+      if (dom.acApiKey) {
+        dom.acApiKey.placeholder = p?.keyPlaceholder || 'Dán API Key tại đây...';
+      }
+      if (dom.acKeyHelpLink && p?.keyHelpUrl) {
+        dom.acKeyHelpLink.href = p.keyHelpUrl;
+        dom.acKeyHelpLink.textContent = `${p.keyHelpLabel || 'Lấy API Key'} ↗`;
+      }
+    }
+
+    function showConnectFeedback(text, kind) {
+      if (!dom.acStatusBox) return;
+      dom.acStatusBox.textContent = text;
+      dom.acStatusBox.className = `agent-conn-feedback ${kind === 'ok' ? 'is-ok' : kind === 'err' ? 'is-err' : ''}`;
+      dom.acStatusBox.classList.remove('hidden');
+    }
+
+    function openConnectPanel() {
+      if (!dom.acProvider) return;
+      dom.acProvider.innerHTML =
+        st.providers.map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('') +
+        '<option value="auto">Tự động theo máy chủ (Vercel Env / OIDC)</option>';
+
+      const initProvider = st.connection.provider === 'auto' ? 'google' : st.connection.provider;
+      dom.acProvider.value = initProvider;
+      syncConnectModelsForProvider(initProvider, st.connection.model);
+
+      if (dom.acApiKey) {
+        dom.acApiKey.value = st.connection.apiKey || '';
+        dom.acApiKey.type = 'password';
+      }
+      if (dom.acToggleKeyBtn) dom.acToggleKeyBtn.textContent = 'Hiện key';
+      dom.acStatusBox?.classList.add('hidden');
+      dom.acClearBtn?.classList.toggle('hidden', !hasActiveUserConnection());
+
+      showView('connect');
+      if (dom.acApiKey && initProvider !== 'auto') dom.acApiKey.focus();
+    }
+
+    function readConnectDraft() {
+      const provider = dom.acProvider.value || 'google';
+      return {
+        provider,
+        apiKey: provider === 'auto' ? '' : dom.acApiKey.value.trim(),
+        model: provider === 'auto' ? '' : dom.acModel.value.trim()
+      };
+    }
+
+    async function handleTestAndSaveConnection(e) {
+      e.preventDefault();
+      const draft = readConnectDraft();
+      if (draft.provider !== 'auto' && draft.provider !== 'gateway' && !draft.apiKey) {
+        showConnectFeedback('Vui lòng dán API Key của nhà cung cấp đã chọn trước khi kiểm tra.', 'err');
+        dom.acApiKey?.focus();
+        return;
+      }
+
+      if (dom.acTestSaveBtn) {
+        dom.acTestSaveBtn.disabled = true;
+        dom.acTestSaveBtn.textContent = 'Đang kiểm tra...';
+      }
+      showConnectFeedback('Đang gửi yêu cầu kiểm tra kết nối tới mô hình AI...', 'info');
+
+      try {
+        const res = await fetch('/api/agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'test-connection',
+            connection: draft
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showConnectFeedback(data.error || 'Kết nối thất bại. Hãy kiểm tra lại API Key.', 'err');
+          return;
+        }
+
+        st.connection = draft;
+        saveConnection();
+        renderAgentSelector();
+        showConnectFeedback(
+          `Kết nối thành công: ${data.providerLabel} · ${data.modelId}. Đang quay lại khung chat...`,
+          'ok'
+        );
+        setTimeout(() => {
+          showView('chat');
+          dom.input?.focus();
+        }, 700);
+      } catch (err) {
+        showConnectFeedback(`Lỗi kiểm tra kết nối: ${err.message || 'Không thể kết nối máy chủ'}.`, 'err');
+      } finally {
+        if (dom.acTestSaveBtn) {
+          dom.acTestSaveBtn.disabled = false;
+          dom.acTestSaveBtn.textContent = 'Kiểm tra & Lưu';
+        }
+      }
+    }
+
+    function handleSaveConnectionDirect() {
+      const draft = readConnectDraft();
+      if (draft.provider !== 'auto' && draft.provider !== 'gateway' && !draft.apiKey) {
+        showConnectFeedback('Vui lòng dán API Key trước khi lưu.', 'err');
+        dom.acApiKey?.focus();
+        return;
+      }
+      st.connection = draft;
+      saveConnection();
+      renderAgentSelector();
+      showView('chat');
+      dom.input?.focus();
+    }
+
+    function handleClearConnection() {
+      st.connection = { provider: 'auto', apiKey: '', model: '' };
+      saveConnection();
+      renderAgentSelector();
+      showView('chat');
+    }
+
     /* ---------------- AGENT BUILDER / STUDIO ---------------- */
 
     function renderBuilderModelOptions(selectedModel) {
       if (!dom.abModel) return;
       dom.abModel.innerHTML = st.models
-        .map(
-          (m) =>
-            `<option value="${esc(m.id)}">${esc(m.label)} (${esc(m.provider)}) — ${esc(m.note)}</option>`
-        )
+        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)} (${esc(m.provider)}) — ${esc(m.note)}</option>`)
         .join('');
       dom.abModel.value = st.models.some((m) => m.id === selectedModel) ? selectedModel : st.models[0].id;
     }
@@ -774,17 +1083,11 @@
       dom.builderError.textContent = '';
     }
 
-    function showView(mode) {
-      st.viewMode = mode;
-      if (dom.chatPanel) dom.chatPanel.classList.toggle('hidden', mode !== 'chat');
-      if (dom.builderPanel) dom.builderPanel.classList.toggle('hidden', mode !== 'builder');
-    }
-
     function openCreateBuilder() {
       st.editingAgentId = null;
       dom.builderTitle.textContent = 'Tạo AI Agent mới trên web';
       dom.builderSub.textContent =
-        'Tự thiết lập tên, vai trò, System Prompt, mô hình AI Gateway và bộ công cụ được phép tự gọi.';
+        'Tự thiết lập tên, vai trò, System Prompt, mô hình ưu tiên và bộ công cụ được phép tự gọi.';
       dom.abDeleteBtn.classList.add('hidden');
       populateBuilderForm({
         name: '',
@@ -792,12 +1095,12 @@
         model: st.models[0].id,
         language: 'vi-en',
         instructions:
-          'Bạn là AI Agent hỗ trợ luyện IELTS Writing. Luôn bám sát đề bài và bài viết thực tế của người học, trả lời ngắn gọn, sắc bén và đề xuất cải thiện cụ thể.',
+          'Bạn là AI Agent hỗ trợ luyện IELTS Writing. Luôn trả lời trực diện đúng câu hỏi của người học như một chuyên gia thực thụ, đưa ví dụ tiếng Anh tự nhiên và cụ thể.',
         enabledTools: ['evaluate_essay', 'generate_outline', 'explain_errors', 'upgrade_vocabulary', 'propose_editor_edit'],
         starters: [
-          'Lập dàn ý chuẩn cho đề bài hiện tại',
-          'Chấm và chỉ ra điểm yếu cần sửa trước tiên',
-          'Nâng cấp từ vựng kèm lý do nên dùng từng từ'
+          'Giải thích lỗi ngữ pháp phổ biến nhất ở Band 6.5 → 7.5',
+          'Lập dàn ý chi tiết bám sát đề bài hiện tại',
+          'Chấm bài viết và chỉ ra điểm yếu cần ưu tiên sửa'
         ]
       });
       showView('builder');
@@ -807,7 +1110,6 @@
     function openEditBuilder() {
       const active = getActiveAgent();
       if (active.builtin) {
-        // Clone built-in agent into a fresh customizable agent
         st.editingAgentId = null;
         dom.builderTitle.textContent = `Tạo bản tùy biến từ "${active.name}"`;
         dom.builderSub.textContent = 'Agent mặc định được giữ nguyên; bản tùy biến mới sẽ được lưu riêng trên trình duyệt của bạn.';
@@ -850,13 +1152,13 @@
         return;
       }
       if (!instructions) {
-        dom.builderError.textContent = 'Vui lòng nhập Chỉ dẫn hệ thống (System Prompt) để định hướng cách Agent hoạt động.';
+        dom.builderError.textContent = 'Vui lòng nhập Chỉ dẫn hệ thống (System Prompt).';
         dom.builderError.classList.remove('hidden');
         dom.abInstructions.focus();
         return;
       }
       if (!enabledTools.length) {
-        dom.builderError.textContent = 'Hãy chọn ít nhất 1 công cụ để AI Agent có thể thao tác với bài viết.';
+        dom.builderError.textContent = 'Hãy chọn ít nhất 1 công cụ cho AI Agent.';
         dom.builderError.classList.remove('hidden');
         return;
       }
@@ -923,6 +1225,14 @@
         renderThread();
       });
 
+      dom.agentConnectBtn?.addEventListener('click', () => {
+        if (st.viewMode === 'connect') {
+          showView('chat');
+        } else {
+          openConnectPanel();
+        }
+      });
+
       dom.agentCreateBtn?.addEventListener('click', openCreateBuilder);
       dom.agentEditBtn?.addEventListener('click', openEditBuilder);
       dom.agentResetChatBtn?.addEventListener('click', () => {
@@ -945,6 +1255,7 @@
         }
       });
 
+      // Builder events
       dom.builderPanel?.addEventListener('submit', handleSaveAgent);
       dom.abCancelBtn?.addEventListener('click', () => showView('chat'));
       dom.builderCancelTop?.addEventListener('click', () => showView('chat'));
@@ -956,6 +1267,22 @@
           if (bp) populateBuilderForm(bp);
         });
       });
+
+      // Connection events
+      dom.acBackBtn?.addEventListener('click', () => showView('chat'));
+      dom.acProvider?.addEventListener('change', () => {
+        syncConnectModelsForProvider(dom.acProvider.value, '');
+        dom.acStatusBox?.classList.add('hidden');
+      });
+      dom.acToggleKeyBtn?.addEventListener('click', () => {
+        if (!dom.acApiKey) return;
+        const hidden = dom.acApiKey.type === 'password';
+        dom.acApiKey.type = hidden ? 'text' : 'password';
+        dom.acToggleKeyBtn.textContent = hidden ? 'Ẩn key' : 'Hiện key';
+      });
+      dom.connectPanel?.addEventListener('submit', handleTestAndSaveConnection);
+      dom.acSaveDirectBtn?.addEventListener('click', handleSaveConnectionDirect);
+      dom.acClearBtn?.addEventListener('click', handleClearConnection);
     }
 
     async function hydrateCatalog() {
@@ -964,18 +1291,19 @@
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data.models) && data.models.length) st.models = data.models;
+        if (Array.isArray(data.providers) && data.providers.length) st.providers = data.providers;
         if (Array.isArray(data.tools) && data.tools.length) st.tools = data.tools;
         if (Array.isArray(data.defaultAgents) && data.defaultAgents.length) st.defaultAgents = data.defaultAgents;
-        if (data.gateway && typeof data.gateway === 'object') st.gateway = data.gateway;
+        if (data.gateway && typeof data.gateway === 'object') st.serverGateway = data.gateway;
       } catch {
-        // Keep built-in defaults seamlessly
+        // Keep built-in defaults
       }
       renderAgentSelector();
       renderContextStrip();
       renderThread();
     }
 
-    loadCustomAgents();
+    loadPersistedState();
     bindAgentEvents();
     renderAgentSelector();
     renderContextStrip();
@@ -987,9 +1315,7 @@
         renderContextStrip();
       },
       focusComposer() {
-        if (st.viewMode === 'chat' && dom.input) {
-          dom.input.focus();
-        }
+        if (st.viewMode === 'chat' && dom.input) dom.input.focus();
       }
     };
   }
