@@ -9,6 +9,7 @@
 
 const THEME_STORAGE_KEY = 'ielts_examiner_theme_v2';
 const LEGACY_THEME_STORAGE_KEY = 'ielts_examiner_theme_v1';
+const HISTORY_STORAGE_KEY = 'ielts_examiner_history_v1';
 const WALLPAPER_DB_NAME = 'ielts_examiner_media';
 const WALLPAPER_STORE = 'wallpapers';
 const WALLPAPER_KEY = 'active_wallpaper';
@@ -2058,6 +2059,19 @@ async function runEvaluate(saveHistory = true) {
     state.evaluation = normalized;
     state.evaluatedEssaySnapshot = liveText;
     state.criterionFilter = 'all';
+    if (saveHistory) {
+      saveHistoryItemLocal({
+        id: `eval_${Date.now()}`,
+        createdAt: normalized.meta?.evaluatedAt || new Date().toISOString(),
+        taskType: state.taskType,
+        task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+        task1SubType: state.currentTask1SubType,
+        prompt: normalized.meta?.prompt || state.currentPrompt,
+        essayText: liveText,
+        wordCount: normalized.meta?.wordCount || countWords(liveText),
+        scores: normalized.scores
+      });
+    }
     // If essay has 0 inline errors, open unified "Chi tiết" immediately so full 4-criteria analysis is visible right away
     state.activeReportView = normalized.annotations.length > 0 ? 'annotations' : 'details';
     closePopover();
@@ -2074,15 +2088,57 @@ async function runEvaluate(saveHistory = true) {
   }
 }
 
+function readLocalHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalHistory(items) {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify((items || []).slice(0, 25)));
+  } catch {
+    // Ignore storage quota errors safely
+  }
+}
+
+function saveHistoryItemLocal(entry) {
+  const list = readLocalHistory();
+  list.unshift(entry);
+  writeLocalHistory(list.slice(0, 25));
+}
+
+function deleteHistoryItemLocal(id) {
+  const list = readLocalHistory().filter((item) => item.id !== id);
+  writeLocalHistory(list);
+}
+
 async function openHistoryDrawer() {
   openOverlayPanel(els.historyDrawer);
 
-  const res = await fetch('/api/history');
-  const data = await res.json();
-  const list = data.evaluations || [];
+  let list = readLocalHistory();
+  // Graceful fallback for existing local server history when browser storage is still empty
+  if (!list.length && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+    try {
+      const res = await fetch('/api/history');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.evaluations) && data.evaluations.length) {
+          list = data.evaluations;
+          writeLocalHistory(list);
+        }
+      }
+    } catch {
+      // Ignore if running in static/serverless mode without /api/history
+    }
+  }
 
   if (!list.length) {
-    els.historyList.innerHTML = '<p class="crit-summary">Chưa có bài chấm nào được lưu.</p>';
+    els.historyList.innerHTML = '<p class="crit-summary">Chưa có bài chấm nào được lưu trên trình duyệt này.</p>';
     return;
   }
 
@@ -2131,7 +2187,14 @@ async function openHistoryDrawer() {
 
   els.historyList.querySelectorAll('.del-hist-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await fetch(`/api/history/${btn.dataset.id}`, { method: 'DELETE' });
+      deleteHistoryItemLocal(btn.dataset.id);
+      if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+        try {
+          await fetch(`/api/history/${btn.dataset.id}`, { method: 'DELETE' });
+        } catch {
+          // Ignore when serverless
+        }
+      }
       openHistoryDrawer();
     });
   });

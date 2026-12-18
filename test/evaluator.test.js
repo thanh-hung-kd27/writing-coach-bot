@@ -378,3 +378,76 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('Vercel serverless API handlers (/api/prompts, /api/evaluate, /api/export/docx) and vercel.json work statelessly', async () => {
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.equal(vercelCfg.outputDirectory, 'public');
+
+  const promptsHandler = require('../api/prompts');
+  const evaluateHandler = require('../api/evaluate');
+  const docxHandler = require('../api/export/docx');
+
+  const makeMockRes = () => {
+    const headers = {};
+    let body = null;
+    return {
+      statusCode: 200,
+      setHeader(k, v) {
+        headers[k.toLowerCase()] = v;
+      },
+      end(chunk) {
+        body = chunk;
+      },
+      getHeaders: () => headers,
+      getBody: () => body
+    };
+  };
+
+  // 1. GET /api/prompts
+  const res1 = makeMockRes();
+  promptsHandler({ method: 'GET', url: '/api/prompts?subType=all', query: { subType: 'all' } }, res1);
+  assert.equal(res1.statusCode, 200);
+  const pData = JSON.parse(res1.getBody());
+  assert.equal(pData.task1Types.length, 7);
+  assert.ok(pData.task2Prompts.length >= 5);
+
+  // 2. POST /api/evaluate
+  const res2 = makeMockRes();
+  await evaluateHandler(
+    {
+      method: 'POST',
+      body: {
+        prompt: SAMPLE_ESSAYS[2].prompt,
+        essayText: SAMPLE_ESSAYS[2].essayText,
+        taskType: 'task2'
+      }
+    },
+    res2
+  );
+  assert.equal(res2.statusCode, 200);
+  const eData = JSON.parse(res2.getBody());
+  assert.equal(eData.schemaVersion, 4);
+  assert.equal(eData.refinedVersion.style, 'phd-academic');
+  assert.ok(eData.executiveSummary.improvements.length >= 1);
+
+  // 3. POST /api/export/docx
+  const res3 = makeMockRes();
+  await docxHandler(
+    {
+      method: 'POST',
+      body: {
+        taskLabel: 'IELTS Writing Task 2',
+        prompt: 'Vercel test prompt',
+        wordCount: 5,
+        userEssay: 'Exact serverless docx export test.'
+      }
+    },
+    res3
+  );
+  assert.equal(res3.statusCode, 200);
+  assert.ok(res3.getHeaders()['content-type'].includes('wordprocessingml.document'));
+  const buf = res3.getBody();
+  assert.equal(buf[0], 0x50);
+  assert.equal(buf[1], 0x4b);
+  assert.ok(buf.toString('utf8').includes('Exact serverless docx export test.'));
+});
