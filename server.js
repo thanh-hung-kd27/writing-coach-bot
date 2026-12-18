@@ -25,6 +25,7 @@ function getEvaluator() {
 
 const { TASK1_TYPES, TASK2_PROMPTS, getTask1Prompts } = require(PROMPT_BANK_ENGINE_PATH);
 const { buildEssayDocx } = require('./docxBuilder');
+const { getAgentCatalogPayload, runAgentStream } = require('./agentEngine');
 
 const PORT = Number(process.env.PORT) || 3050;
 const HOST = '127.0.0.1';
@@ -246,6 +247,42 @@ function createAppServer() {
         }
 
         return sendJson(res, 200, evaluation);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/agent') {
+        return sendJson(res, 200, getAgentCatalogPayload());
+      }
+
+      if (req.method === 'POST' && pathname === '/api/agent') {
+        const body = await readBody(req);
+        const messages = Array.isArray(body.messages) ? body.messages : [];
+        if (!messages.length) {
+          return sendJson(res, 400, { error: 'Vui lòng nhập nội dung yêu cầu cho AI Agent.' });
+        }
+
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-store, no-transform',
+          'X-Accel-Buffering': 'no'
+        });
+
+        const emit = (eventObj) => {
+          if (!res.writableEnded) {
+            res.write(`${JSON.stringify(eventObj)}\n`);
+          }
+        };
+
+        await runAgentStream({
+          agent: body.agent,
+          context: body.context,
+          messages,
+          emit
+        });
+
+        if (!res.writableEnded) {
+          res.end();
+        }
+        return;
       }
 
       if (req.method === 'POST' && pathname === '/api/export/docx') {

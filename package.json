@@ -9,6 +9,10 @@
     "test": "node --test test/evaluator.test.js"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "ai": "^7.1.14",
+    "zod": "^4.6.7"
   }
 }

@@ -120,6 +120,7 @@ const els = {
 
   tabCountAnnotations: document.getElementById('tabCountAnnotations'),
   reportBody: document.getElementById('reportBody'),
+  agentWorkspace: document.getElementById('agentWorkspace'),
 
   inlinePopover: document.getElementById('inlinePopover'),
   popSeverityDot: document.getElementById('popSeverityDot'),
@@ -1033,6 +1034,7 @@ function markDirty(isDirty) {
   state.dirty = isDirty;
   els.dirtyNotice.classList.toggle('hidden', !isDirty);
   els.gradeNowBtn.textContent = state.evaluation && !isDirty ? 'Chấm lại' : 'Chấm bài';
+  if (agentController) agentController.syncContext();
 }
 
 function updateWordStatus() {
@@ -1050,6 +1052,7 @@ function updateWordStatus() {
   } else {
     els.wordStatusText.textContent = `${wc} / ${minW} từ · Dưới chuẩn tối thiểu`;
   }
+  if (agentController) agentController.syncContext();
 }
 
 function renderPromptSelector() {
@@ -1142,6 +1145,7 @@ function selectPromptById(promptId) {
   els.editPromptToggle.textContent = 'Sửa đề';
   state.visualCollapsed = false;
   renderTask1Visual();
+  if (agentController) agentController.syncContext();
 }
 
 function loadSample(sampleObj) {
@@ -1303,6 +1307,23 @@ function normalizeEvaluationPayload(raw) {
   };
 }
 
+let agentController = null;
+
+function syncReportTabVisibility() {
+  document.querySelectorAll('.report-tab').forEach((btn) => {
+    const active = btn.dataset.view === state.activeReportView;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  const isAgent = state.activeReportView === 'agent';
+  if (els.reportBody) els.reportBody.classList.toggle('hidden', isAgent);
+  if (els.agentWorkspace) els.agentWorkspace.classList.toggle('hidden', !isAgent);
+  if (isAgent && agentController) {
+    agentController.syncContext();
+  }
+}
+
 function renderEmptyReport() {
   els.overallBandValue.textContent = '—';
   els.overallPercentLabel.textContent = '0%';
@@ -1328,6 +1349,7 @@ function renderEmptyReport() {
   els.annotatedEssay.innerHTML =
     '<p class="crit-summary">Chưa có bài viết được chấm. Hãy viết bài trong tab Viết bài rồi nhấn Chấm bài.</p>';
   els.reportBody.innerHTML = '';
+  syncReportTabVisibility();
 }
 
 function renderAnnotatedEssay() {
@@ -1924,11 +1946,10 @@ function renderReport(animateTopGauges = false) {
   els.countStyle.textContent = ev.meta.counts.style;
   els.tabCountAnnotations.textContent = ev.meta.counts.total;
 
-  document.querySelectorAll('.report-tab').forEach((btn) => {
-    const active = btn.dataset.view === state.activeReportView;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-selected', active ? 'true' : 'false');
-  });
+  syncReportTabVisibility();
+  if (state.activeReportView === 'agent') {
+    return;
+  }
 
   let viewHtml = '';
   if (state.activeReportView === 'annotations') {
@@ -2440,7 +2461,12 @@ function bindEvents() {
   document.querySelectorAll('.report-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activeReportView = btn.dataset.view;
-      renderReport(false);
+      syncReportTabVisibility();
+      if (state.activeReportView === 'agent') {
+        agentController?.focusComposer();
+      } else {
+        renderReport(false);
+      }
     });
   });
 
@@ -2485,6 +2511,42 @@ function bindEvents() {
   });
 }
 
+function applyAgentProposalToEditor(proposal) {
+  if (!proposal || !proposal.newText) return false;
+  const current = els.essayInput.value;
+  let updated = current;
+
+  if (proposal.mode === 'replace_snippet' && proposal.targetText && current.includes(proposal.targetText)) {
+    updated = current.replace(proposal.targetText, proposal.newText);
+  } else if (proposal.mode === 'append_paragraph') {
+    updated = current.trim() ? `${current.trim()}\n\n${proposal.newText}` : proposal.newText;
+  } else if (proposal.mode === 'replace_essay' || !current.trim()) {
+    updated = proposal.newText;
+  } else {
+    updated = `${current.trim()}\n\n${proposal.newText}`;
+  }
+
+  state.currentEssay = updated;
+  state.isSampleText = false;
+  els.essayInput.value = updated;
+  setViewMode(true);
+  updateWordStatus();
+  markDirty(true);
+  return true;
+}
+
+function handleAgentEvaluationSync(rawEval) {
+  if (!rawEval) return;
+  const normalized = normalizeEvaluationPayload(rawEval);
+  if (!normalized) return;
+  state.evaluation = normalized;
+  state.evaluatedEssaySnapshot = els.essayInput.value;
+  markDirty(false);
+  renderAnnotatedEssay();
+  renderReport(true);
+  updateWordStatus();
+}
+
 async function init() {
   // Initialize radial gauges cleanly at 0% before first evaluation renders
   animateRadialGauge(els.overallGaugeArc, null, 38);
@@ -2499,6 +2561,22 @@ async function init() {
   applyThemeToDocument();
 
   bindEvents();
+
+  if (window.IeltsAgentUI && typeof window.IeltsAgentUI.createAgentController === 'function') {
+    agentController = window.IeltsAgentUI.createAgentController({
+      getContext: () => ({
+        taskType: state.taskType,
+        promptId: state.currentPromptId,
+        task1SubType: state.currentTask1SubType,
+        prompt: state.currentPrompt,
+        essayText: els.essayInput.value,
+        wordCount: countWords(els.essayInput.value),
+        latestScores: !state.dirty && state.evaluation ? state.evaluation.scores : null
+      }),
+      applyEditorProposal: applyAgentProposalToEditor,
+      onAgentEvaluation: handleAgentEvaluationSync
+    });
+  }
 
   const pb = window.IeltsPromptBank;
   const evMod = window.IeltsEvaluator;

@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Writing Examiner — Chấm &amp; Phân Tích Chuẩn Khảo Thí</title>
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 
 <body>
@@ -220,10 +220,129 @@
           <button class="report-tab" data-view="details" role="tab" aria-selected="false" type="button">
             <span>Chi tiết</span>
           </button>
+          <button class="report-tab" data-view="agent" role="tab" aria-selected="false" type="button">
+            <span>AI Agent</span>
+            <span id="tabCountAgents" class="tab-count">3</span>
+          </button>
         </nav>
 
         <!-- Scrollable Report Body -->
         <div id="reportBody" class="inspector-body"></div>
+
+        <!-- Persistent AI Agent Studio & Chat Tab -->
+        <div id="agentWorkspace" class="inspector-body agent-workspace hidden">
+          <div class="agent-shell">
+            <!-- Top Selector & Studio Controls -->
+            <div class="agent-header">
+              <div class="agent-selector-wrap">
+                <select id="agentSelect" class="select-control agent-select" aria-label="Chọn AI Agent"></select>
+                <span id="agentRuntimeMeta" class="agent-runtime-meta">Sẵn sàng</span>
+              </div>
+              <div class="agent-header-actions">
+                <button id="agentCreateBtn" class="btn btn-secondary btn-sm" type="button">Tạo Agent</button>
+                <button id="agentEditBtn" class="btn-text" type="button">Sửa</button>
+                <button id="agentResetChatBtn" class="btn-text" type="button">Mới</button>
+              </div>
+            </div>
+
+            <!-- Live Essay Context Strip -->
+            <div id="agentContextStrip" class="agent-context-strip"></div>
+
+            <!-- Chat View -->
+            <div id="agentChatPanel" class="agent-chat-panel">
+              <div id="agentThread" class="agent-thread"></div>
+
+              <div class="agent-composer">
+                <textarea id="agentInput" class="agent-input" rows="2"
+                  placeholder="Hỏi AI Agent lập dàn ý, giải thích lỗi, nâng cấp từ vựng hoặc đề xuất sửa trực tiếp vào bài viết..."></textarea>
+                <div class="agent-composer-foot">
+                  <span id="agentToolHint" class="agent-tool-hint">Enter để gửi · Shift + Enter xuống dòng</span>
+                  <div class="agent-composer-btns">
+                    <button id="agentStopBtn" class="btn btn-secondary btn-sm hidden" type="button">Dừng</button>
+                    <button id="agentSendBtn" class="btn btn-primary btn-sm" type="button">Gửi</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Agent Builder / Studio View -->
+            <form id="agentBuilderPanel" class="agent-builder hidden" novalidate>
+              <div class="agent-builder-head">
+                <div>
+                  <h3 id="agentBuilderTitle" class="agent-builder-title">Tạo AI Agent mới</h3>
+                  <p id="agentBuilderSub" class="agent-builder-sub">Tùy biến vai trò, chỉ dẫn hệ thống, mô hình AI Gateway và bộ công cụ được phép sử dụng.</p>
+                </div>
+                <button id="agentBuilderCancelTop" class="btn-text" type="button">Quay lại chat</button>
+              </div>
+
+              <div class="agent-blueprint-row">
+                <span class="agent-field-label">Mẫu khởi tạo nhanh</span>
+                <div class="agent-blueprint-btns">
+                  <button class="subpill agent-blueprint-btn" data-blueprint="strict" type="button">Giám khảo chấm gắt</button>
+                  <button class="subpill agent-blueprint-btn" data-blueprint="vocab" type="button">Chuyên gia Từ vựng &amp; PhD</button>
+                  <button class="subpill agent-blueprint-btn" data-blueprint="tutor" type="button">Gia sư dẫn dắt từng bước</button>
+                </div>
+              </div>
+
+              <div class="agent-form-grid">
+                <label class="agent-field">
+                  <span class="agent-field-label">Tên AI Agent</span>
+                  <input id="abName" class="agent-text-input" type="text" maxlength="80"
+                    placeholder="Ví dụ: Giám khảo Task 2 Band 8.5" required />
+                </label>
+
+                <label class="agent-field">
+                  <span class="agent-field-label">Vai trò ngắn gọn</span>
+                  <input id="abRole" class="agent-text-input" type="text" maxlength="140"
+                    placeholder="Ví dụ: Kiểm tra lập luận, hedging và chống lặp từ" />
+                </label>
+              </div>
+
+              <div class="agent-form-grid">
+                <label class="agent-field">
+                  <span class="agent-field-label">Mô hình AI (Vercel AI Gateway)</span>
+                  <select id="abModel" class="select-control agent-full-select"></select>
+                </label>
+
+                <label class="agent-field">
+                  <span class="agent-field-label">Ngôn ngữ phản hồi</span>
+                  <select id="abLanguage" class="select-control agent-full-select">
+                    <option value="vi-en">Tiếng Việt giải thích + ví dụ Tiếng Anh</option>
+                    <option value="bilingual">Song ngữ Việt – Anh</option>
+                    <option value="en">Hoàn toàn Tiếng Anh học thuật</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="agent-field">
+                <span class="agent-field-label">Chỉ dẫn hệ thống (System Prompt)</span>
+                <textarea id="abInstructions" class="agent-textarea-input" rows="4" maxlength="3000"
+                  placeholder="Mô tả rõ cách Agent chấm bài, phản hồi, tiêu chuẩn học thuật và quy tắc gọi công cụ..."></textarea>
+              </label>
+
+              <div class="agent-field">
+                <span class="agent-field-label">Công cụ Agent được phép tự gọi</span>
+                <div id="abToolsGrid" class="agent-tools-grid"></div>
+              </div>
+
+              <label class="agent-field">
+                <span class="agent-field-label">Câu lệnh gợi ý nhanh (mỗi dòng 1 câu)</span>
+                <textarea id="abStarters" class="agent-textarea-input" rows="3"
+                  placeholder="Lập dàn ý theo đề bài hiện tại&#10;Chỉ ra các lỗi kéo tụt band&#10;Đề xuất sửa trực tiếp đoạn mở bài"></textarea>
+              </label>
+
+              <div id="agentBuilderError" class="agent-builder-error hidden"></div>
+
+              <div class="agent-builder-foot">
+                <button id="abDeleteBtn" class="btn-text agent-delete-btn hidden" type="button">Xóa Agent này</button>
+                <div class="agent-builder-foot-right">
+                  <button id="abCancelBtn" class="btn btn-secondary btn-sm" type="button">Hủy</button>
+                  <button id="abSaveBtn" class="btn btn-primary btn-sm" type="submit">Lưu Agent</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -434,9 +553,10 @@
     <span>Đang chấm bài theo chuẩn IELTS...</span>
   </div>
 
-  <script src="/engine/promptBank.js?v=10"></script>
-  <script src="/engine/evaluator.js?v=10"></script>
-  <script src="/app.js?v=11"></script>
+  <script src="/engine/promptBank.js?v=12"></script>
+  <script src="/engine/evaluator.js?v=12"></script>
+  <script src="/agent.js?v=12"></script>
+  <script src="/app.js?v=12"></script>
 </body>
 
 </html>

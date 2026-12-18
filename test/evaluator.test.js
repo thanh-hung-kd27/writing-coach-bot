@@ -15,6 +15,14 @@ const {
 const { TASK1_TYPES, TASK1_PROMPTS, TASK2_PROMPTS } = require('../promptBank');
 const { buildEssayDocx } = require('../docxBuilder');
 const { createAppServer } = require('../server');
+const {
+  AVAILABLE_MODELS,
+  AVAILABLE_TOOLS,
+  DEFAULT_AGENTS,
+  getAgentCatalogPayload,
+  sanitizeAgentConfig,
+  runAgentStream
+} = require('../agentEngine');
 
 test('Official IELTS rounding (0.25 -> 0.5, 0.75 -> 1.0) and ceiling cap protection work across 0.0–9.0', () => {
   assert.equal(roundIeltsBand(0.0), 0.0);
@@ -266,11 +274,58 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.ok(html.includes('id="annotatedContainer" class="paper-surface hidden"'));
     assert.equal(htmlRes.headers.get('cache-control'), 'no-store');
 
-    // Unified "Chi tiết" tab replaces separate "Phân tích 4 tiêu chí" & "Bản viết nâng cấp" tabs
+    // Unified "Chi tiết" tab + "AI Agent" tab present
     assert.ok(html.includes('data-view="annotations"'));
     assert.ok(html.includes('data-view="details"'));
+    assert.ok(html.includes('data-view="agent"'));
+    assert.ok(html.includes('id="agentWorkspace"'));
+    assert.ok(html.includes('id="agentBuilderPanel"'));
+    assert.ok(html.includes('/agent.js'));
     assert.equal(html.includes('data-view="criteria"'), false);
     assert.equal(html.includes('data-view="refined"'), false);
+
+    const agentJsRes = await fetch(`${baseUrl}/agent.js`);
+    assert.equal(agentJsRes.status, 200);
+
+    // Test GET & POST /api/agent over live HTTP server
+    const agentMetaRes = await fetch(`${baseUrl}/api/agent`);
+    assert.equal(agentMetaRes.status, 200);
+    const agentMeta = await agentMetaRes.json();
+    assert.ok(agentMeta.models.some((m) => m.id === 'google/gemini-2.5-flash'));
+    assert.equal(agentMeta.tools.length, 6);
+    assert.equal(agentMeta.defaultAgents.length, 3);
+
+    const agentStreamRes = await fetch(`${baseUrl}/api/agent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agent: {
+          id: 'custom_test_1',
+          name: 'Custom PhD Agent',
+          role: 'Biên tập bài viết học thuật',
+          model: 'anthropic/claude-sonnet-5.5',
+          language: 'vi-en',
+          instructions: 'Nâng cấp văn phong theo chuẩn PhD Academic Style.',
+          enabledTools: ['rewrite_phd_style', 'propose_editor_edit']
+        },
+        context: {
+          taskType: 'task2',
+          prompt: SAMPLE_ESSAYS[1].prompt,
+          essayText: SAMPLE_ESSAYS[1].essayText
+        },
+        messages: [{ role: 'user', content: 'Viết lại bài theo PhD Style và đề xuất áp dụng vào khung viết' }]
+      })
+    });
+    assert.equal(agentStreamRes.status, 200);
+    assert.ok(agentStreamRes.headers.get('content-type').includes('application/x-ndjson'));
+    const ndjsonLines = (await agentStreamRes.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.ok(ndjsonLines.some((e) => e.type === 'tool-call' && e.toolName === 'rewrite_phd_style'));
+    assert.ok(ndjsonLines.some((e) => e.type === 'editor-proposal' && e.proposal && e.proposal.newText.length > 50));
+    assert.ok(ndjsonLines.some((e) => e.type === 'text-delta' && e.text.length > 0));
+    assert.ok(ndjsonLines.some((e) => e.type === 'done'));
 
     // Radial SVG gauges present for Overall + all 4 criteria
     assert.ok(html.includes('id="overallGaugeArc"'));
@@ -450,4 +505,99 @@ test('Vercel serverless API handlers (/api/prompts, /api/evaluate, /api/export/d
   assert.equal(buf[0], 0x50);
   assert.equal(buf[1], 0x4b);
   assert.ok(buf.toString('utf8').includes('Exact serverless docx export test.'));
+
+  // 4. GET & POST /api/agent stateless Vercel handler
+  const agentHandler = require('../api/agent');
+  const res4 = makeMockRes();
+  await agentHandler({ method: 'GET', url: '/api/agent' }, res4);
+  assert.equal(res4.statusCode, 200);
+  const catalog = JSON.parse(res4.getBody());
+  assert.equal(catalog.tools.length, 6);
+  assert.equal(catalog.defaultAgents.length, 3);
+
+  const chunks = [];
+  const res5 = {
+    statusCode: 200,
+    headersSent: false,
+    writableEnded: false,
+    headers: {},
+    setHeader(k, v) {
+      this.headers[k.toLowerCase()] = v;
+    },
+    write(chunk) {
+      this.headersSent = true;
+      chunks.push(String(chunk));
+    },
+    end(chunk) {
+      if (chunk) chunks.push(String(chunk));
+      this.writableEnded = true;
+    }
+  };
+  await agentHandler(
+    {
+      method: 'POST',
+      body: {
+        agent: DEFAULT_AGENTS[0],
+        context: {
+          taskType: 'task1',
+          promptId: TASK1_PROMPTS[0].id,
+          task1SubType: TASK1_PROMPTS[0].subType,
+          prompt: TASK1_PROMPTS[0].prompt,
+          essayText: ''
+        },
+        messages: [{ role: 'user', content: 'Lập dàn ý Task 1 cho đề bài này' }]
+      }
+    },
+    res5
+  );
+  assert.equal(res5.statusCode, 200);
+  const events = chunks
+    .join('')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.ok(events.some((e) => e.type === 'tool-call' && e.toolName === 'generate_outline'));
+  assert.ok(events.some((e) => e.type === 'editor-proposal' && e.proposal.mode === 'replace_essay'));
+  assert.ok(events.some((e) => e.type === 'done'));
+});
+
+test('AI Agent engine validates custom agent configs and executes grading, vocab, error & proposal tools', async () => {
+  const catalog = getAgentCatalogPayload();
+  assert.equal(catalog.models.length, AVAILABLE_MODELS.length);
+  assert.equal(catalog.tools.length, AVAILABLE_TOOLS.length);
+
+  // Unknown model or invalid tool IDs are safely sanitized
+  const sanitized = sanitizeAgentConfig({
+    name: '  My Custom Examiner  ',
+    model: 'unknown/fake-model',
+    language: 'invalid-lang',
+    enabledTools: ['evaluate_essay', 'hack_tool', 'upgrade_vocabulary']
+  });
+  assert.equal(sanitized.name, 'My Custom Examiner');
+  assert.equal(sanitized.model, catalog.defaultModel);
+  assert.equal(sanitized.language, 'vi-en');
+  assert.deepEqual(sanitized.enabledTools, ['evaluate_essay', 'upgrade_vocabulary']);
+
+  // Grading + evaluation-sync event
+  const gradeEvents = [];
+  await runAgentStream({
+    agent: DEFAULT_AGENTS[0],
+    context: {
+      taskType: 'task2',
+      prompt: SAMPLE_ESSAYS[2].prompt,
+      essayText: SAMPLE_ESSAYS[2].essayText
+    },
+    messages: [{ role: 'user', content: 'Chấm bài và nâng cấp từ vựng kèm lý do nên dùng từ này' }],
+    emit: (evt) => gradeEvents.push(evt)
+  });
+
+  assert.ok(gradeEvents.some((e) => e.type === 'tool-call' && e.toolName === 'evaluate_essay'));
+  assert.ok(gradeEvents.some((e) => e.type === 'evaluation-sync' && e.evaluation.scores.overall >= 7.5));
+  assert.ok(gradeEvents.some((e) => e.type === 'tool-call' && e.toolName === 'upgrade_vocabulary'));
+  const combinedText = gradeEvents
+    .filter((e) => e.type === 'text-delta')
+    .map((e) => e.text)
+    .join('');
+  assert.ok(combinedText.includes('Lý do nên dùng từ này'));
+  assert.ok(gradeEvents.some((e) => e.type === 'done'));
 });
