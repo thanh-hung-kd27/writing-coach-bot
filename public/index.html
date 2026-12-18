@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IELTS Writing Examiner — Chấm &amp; Phân Tích Chuẩn Khảo Thí</title>
+  <link rel="stylesheet" href="/styles.css?v=10" />
+</head>
+
+<body>
+  <!-- CLIPPED VIEWPORT STAGE FOR SMART AUTO-FIT WALLPAPER & CONTRAST SCRIM -->
+  <div id="wallpaperStage" class="wallpaper-stage hidden" aria-hidden="true">
+    <img id="wallpaperBackdrop" class="wallpaper-backdrop hidden" alt="" decoding="async" />
+    <img id="wallpaperImg" class="wallpaper-img" alt="" decoding="async" />
+    <div id="wallpaperScrim" class="wallpaper-scrim"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- TOP NAVIGATION -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-name">IELTS Writing Examiner</span>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <div class="segmented" role="group" aria-label="Chọn bài thi IELTS Writing">
+          <button id="switchTask1Btn" class="seg-item" data-task="task1" type="button">Task 1</button>
+          <button id="switchTask2Btn" class="seg-item active" data-task="task2" type="button">Task 2</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="themeBtn" class="btn btn-secondary" type="button">Giao diện</button>
+        <button id="historyBtn" class="btn btn-secondary" type="button">Lịch sử</button>
+        <button id="exportBtn" class="btn btn-secondary" type="button">Xuất văn bản</button>
+      </div>
+    </header>
+
+    <!-- SIDE-BY-SIDE WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT PANE: PROMPT, DATA VISUAL & ESSAY CANVAS -->
+      <section class="pane pane-editor">
+        <!-- Prompt Header -->
+        <div class="prompt-panel">
+          <div class="prompt-header">
+            <div class="prompt-controls">
+              <span id="promptTaskLabel" class="eyebrow">Đề bài · Task 2</span>
+              <select id="promptSelect" class="select-control select-prompt" aria-label="Chọn đề bài"></select>
+            </div>
+            <div class="prompt-actions">
+              <button id="toggleVisualBtn" class="btn-text hidden" type="button">Ẩn biểu đồ</button>
+              <button id="editPromptToggle" class="btn-text" type="button">Sửa đề</button>
+              <button id="loadSampleBtn" class="btn-text" type="button">Bài mẫu</button>
+              <button id="clearEssayBtn" class="btn-text" type="button">Bài mới</button>
+            </div>
+          </div>
+
+          <p id="promptDisplay" class="prompt-text"></p>
+          <textarea id="promptInput" class="prompt-textarea hidden" rows="2"
+            placeholder="Nhập đề bài IELTS Writing..."></textarea>
+
+          <div id="task1VisualBox" class="visual-panel hidden">
+            <div id="task1VisualTitle" class="visual-title"></div>
+            <div id="task1VisualContent" class="visual-content"></div>
+          </div>
+        </div>
+
+        <!-- View Mode & Severity Filters -->
+        <div class="canvas-toolbar">
+          <div class="segmented" role="group" aria-label="Chế độ xem bài viết">
+            <button id="viewEditBtn" class="seg-item active" type="button">Viết bài</button>
+            <button id="viewAnnotatedBtn" class="seg-item" type="button">Đối chiếu lỗi</button>
+          </div>
+
+          <div id="annotationFilters" class="filter-group hidden">
+            <button class="filter-toggle active" data-severity="systemic" type="button">
+              <span class="sev-dot sev-systemic"></span>
+              <span>Lỗi hệ thống</span>
+              <span id="countSystemic" class="filter-count">0</span>
+            </button>
+            <button class="filter-toggle active" data-severity="slip" type="button">
+              <span class="sev-dot sev-slip"></span>
+              <span>Lỗi nhỏ</span>
+              <span id="countSlip" class="filter-count">0</span>
+            </button>
+            <button class="filter-toggle active" data-severity="style" type="button">
+              <span class="sev-dot sev-style"></span>
+              <span>Diễn đạt</span>
+              <span id="countStyle" class="filter-count">0</span>
+            </button>
+            <label class="hide-marks-label">
+              <input id="hideHighlightsToggle" type="checkbox" />
+              <span>Ẩn gạch chân</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Annotated Essay View -->
+        <div id="annotatedContainer" class="paper-surface hidden">
+          <div id="annotatedEssay" class="annotated-essay"></div>
+        </div>
+
+        <!-- Plain Writing Editor -->
+        <div id="editorContainer" class="editor-surface">
+          <textarea id="essayInput" class="essay-textarea" spellcheck="false"
+            placeholder="Chọn đề bài ở phía trên (Task 1 hoặc Task 2), sau đó nhập hoặc dán bài viết tiếng Anh của bạn tại đây..."></textarea>
+        </div>
+
+        <!-- Bottom Word Count & Grade Trigger -->
+        <footer class="canvas-footer">
+          <div class="word-status">
+            <span id="wordStatusDot" class="status-dot dot-warn"></span>
+            <span id="wordStatusText">0 / 250 từ</span>
+          </div>
+
+          <div class="footer-actions">
+            <span id="dirtyNotice" class="dirty-notice hidden">Đã chỉnh sửa</span>
+            <button id="gradeNowBtn" class="btn btn-primary" type="button">Chấm bài</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- RIGHT PANE: ANIMATED RADIAL GAUGES & EXAMINER REPORT -->
+      <section class="pane pane-inspector">
+        <!-- Executive Overview Card: Overall Radial Gauge (left) + Nhận xét tổng quan (right) -->
+        <div class="overview-card">
+          <div class="overall-gauge-col">
+            <div class="radial-gauge radial-gauge-lg" aria-label="Overall Band Score">
+              <svg viewBox="0 0 92 92" class="gauge-svg">
+                <circle class="gauge-track" cx="46" cy="46" r="38" />
+                <circle id="overallGaugeArc" class="gauge-progress" cx="46" cy="46" r="38" />
+              </svg>
+              <div class="gauge-center">
+                <strong id="overallBandValue" class="gauge-val-lg">—</strong>
+                <span class="gauge-sub">/ 9.0</span>
+              </div>
+            </div>
+            <span class="overall-caption">Overall Band</span>
+            <span id="overallPercentLabel" class="overall-pct">0%</span>
+          </div>
+
+          <div class="overview-summary-col">
+            <h2 class="overview-heading">Nhận xét tổng quan</h2>
+            <div id="overviewSummaryBody" class="overview-summary-body">
+              <p class="muted-copy">Nhấn Chấm bài để phân tích bài viết theo chuẩn IELTS Public Band Descriptors (Band
+                0.0 – 9.0).</p>
+            </div>
+            <div id="ceilingCapBanner" class="cap-notice hidden"></div>
+          </div>
+        </div>
+
+        <!-- 4 Criteria Cards with Animated Radial SVG Gauges -->
+        <div class="criteria-strip" role="group" aria-label="Điểm 4 tiêu chí IELTS">
+          <button class="crit-mini" data-jump-crit="task" type="button">
+            <div class="crit-mini-head">
+              <div class="radial-gauge radial-gauge-sm">
+                <svg viewBox="0 0 44 44" class="gauge-svg">
+                  <circle class="gauge-track" cx="22" cy="22" r="17" />
+                  <circle id="gaugeArcTask" class="gauge-progress" cx="22" cy="22" r="17" />
+                </svg>
+                <div class="gauge-center">
+                  <strong id="scoreTask" class="gauge-val-sm">—</strong>
+                </div>
+              </div>
+              <span id="labelScoreTask" class="crit-mini-name">Task Response</span>
+            </div>
+          </button>
+
+          <button class="crit-mini" data-jump-crit="cohesion" type="button">
+            <div class="crit-mini-head">
+              <div class="radial-gauge radial-gauge-sm">
+                <svg viewBox="0 0 44 44" class="gauge-svg">
+                  <circle class="gauge-track" cx="22" cy="22" r="17" />
+                  <circle id="gaugeArcCohesion" class="gauge-progress" cx="22" cy="22" r="17" />
+                </svg>
+                <div class="gauge-center">
+                  <strong id="scoreCohesion" class="gauge-val-sm">—</strong>
+                </div>
+              </div>
+              <span class="crit-mini-name">Coherence &amp; Cohesion</span>
+            </div>
+          </button>
+
+          <button class="crit-mini" data-jump-crit="lexical" type="button">
+            <div class="crit-mini-head">
+              <div class="radial-gauge radial-gauge-sm">
+                <svg viewBox="0 0 44 44" class="gauge-svg">
+                  <circle class="gauge-track" cx="22" cy="22" r="17" />
+                  <circle id="gaugeArcLexical" class="gauge-progress" cx="22" cy="22" r="17" />
+                </svg>
+                <div class="gauge-center">
+                  <strong id="scoreLexical" class="gauge-val-sm">—</strong>
+                </div>
+              </div>
+              <span class="crit-mini-name">Lexical Resource</span>
+            </div>
+          </button>
+
+          <button class="crit-mini" data-jump-crit="grammar" type="button">
+            <div class="crit-mini-head">
+              <div class="radial-gauge radial-gauge-sm">
+                <svg viewBox="0 0 44 44" class="gauge-svg">
+                  <circle class="gauge-track" cx="22" cy="22" r="17" />
+                  <circle id="gaugeArcGrammar" class="gauge-progress" cx="22" cy="22" r="17" />
+                </svg>
+                <div class="gauge-center">
+                  <strong id="scoreGrammar" class="gauge-val-sm">—</strong>
+                </div>
+              </div>
+              <span class="crit-mini-name">Grammatical Range</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Report Navigation Tabs -->
+        <nav class="report-tabs" role="tablist" aria-label="Các phần báo cáo chấm bài">
+          <button class="report-tab active" data-view="annotations" role="tab" aria-selected="true" type="button">
+            <span>Chi tiết lỗi</span>
+            <span id="tabCountAnnotations" class="tab-count">0</span>
+          </button>
+          <button class="report-tab" data-view="details" role="tab" aria-selected="false" type="button">
+            <span>Chi tiết</span>
+          </button>
+        </nav>
+
+        <!-- Scrollable Report Body -->
+        <div id="reportBody" class="inspector-body"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 3-LAYER INLINE ANNOTATION POPOVER -->
+  <div id="inlinePopover" class="popover hidden" role="dialog" aria-modal="false">
+    <div class="popover-head">
+      <div class="popover-meta">
+        <span id="popSeverityDot" class="sev-dot sev-systemic"></span>
+        <span id="popClassification" class="popover-caption"></span>
+      </div>
+      <button id="closePopoverBtn" class="icon-close" type="button" aria-label="Đóng">×</button>
+    </div>
+
+    <div class="popover-layer">
+      <span class="layer-label">1. Lỗi gốc</span>
+      <div id="popOriginalSpan" class="layer-original"></div>
+    </div>
+
+    <div class="popover-layer">
+      <span class="layer-label">2. Lý do mất điểm</span>
+      <p id="popReason" class="layer-reason"></p>
+    </div>
+
+    <div class="popover-layer">
+      <span class="layer-label">3. Gợi ý sửa tự nhiên</span>
+      <div id="popSuggestion" class="layer-suggestion"></div>
+    </div>
+
+    <div class="popover-footer">
+      <button id="popApplyBtn" class="btn btn-primary btn-sm hidden" type="button">Áp dụng vào bài</button>
+      <button id="popJumpCardBtn" class="btn-text" type="button">Xem trong danh sách</button>
+    </div>
+  </div>
+
+  <!-- SHARED BACKDROP FOR DRAWERS & MODALS -->
+  <div id="overlayBackdrop" class="drawer-backdrop hidden"></div>
+
+  <!-- THEME & WALLPAPER CUSTOMIZER DRAWER -->
+  <aside id="themeDrawer" class="drawer hidden" aria-label="Tùy chỉnh giao diện và ảnh nền">
+    <div class="drawer-head">
+      <h3>Tùy chỉnh giao diện</h3>
+      <button id="closeThemeBtn" class="icon-close" type="button" aria-label="Đóng">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="setting-group">
+        <span class="setting-label">Chế độ màu</span>
+        <div class="segmented segmented-full" id="themeModeGroup">
+          <button class="seg-item active" data-theme-mode="light" type="button">Sáng</button>
+          <button class="seg-item" data-theme-mode="dark" type="button">Tối</button>
+          <button class="seg-item" data-theme-mode="auto" type="button">Tự động</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Màu nhấn (Accent)</span>
+        <div class="accent-row">
+          <button class="accent-swatch active" data-accent="#1d4ed8" style="background:#1d4ed8" title="Cobalt"
+            type="button"></button>
+          <button class="accent-swatch" data-accent="#047857" style="background:#047857" title="Emerald"
+            type="button"></button>
+          <button class="accent-swatch" data-accent="#334155" style="background:#334155" title="Slate"
+            type="button"></button>
+          <button class="accent-swatch" data-accent="#6d28d9" style="background:#6d28d9" title="Plum"
+            type="button"></button>
+          <button class="accent-swatch" data-accent="#b45309" style="background:#b45309" title="Amber Ink"
+            type="button"></button>
+          <label class="accent-custom" title="Chọn màu tùy ý">
+            <input id="customAccentInput" type="color" value="#1d4ed8" />
+            <span>Tùy chọn</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Độ bo góc</span>
+        <div class="segmented segmented-full" id="radiusGroup">
+          <button class="seg-item" data-radius="4" type="button">Vuông gọn</button>
+          <button class="seg-item active" data-radius="8" type="button">Tiêu chuẩn</button>
+          <button class="seg-item" data-radius="12" type="button">Mềm mại</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Mật độ khoảng trắng</span>
+        <div class="segmented segmented-full" id="densityGroup">
+          <button class="seg-item" data-density="compact" type="button">Gọn</button>
+          <button class="seg-item active" data-density="comfortable" type="button">Tiêu chuẩn</button>
+          <button class="seg-item" data-density="spacious" type="button">Thoáng</button>
+        </div>
+      </div>
+
+      <div class="setting-divider"></div>
+
+      <div class="setting-group">
+        <span class="setting-label">Ảnh nền cá nhân (JPG, PNG, WebP)</span>
+        <div class="wallpaper-upload-row">
+          <label class="btn btn-secondary btn-sm file-trigger">
+            <span>Chọn ảnh từ máy</span>
+            <input id="wallpaperFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+          </label>
+          <button id="removeWallpaperBtn" class="btn-text hidden" type="button">Xóa ảnh nền</button>
+        </div>
+        <span id="wallpaperStatusText" class="setting-hint">Chưa sử dụng ảnh nền.</span>
+      </div>
+
+      <div id="wallpaperControls" class="wallpaper-controls hidden">
+        <div class="setting-group">
+          <span class="setting-label">Cách khớp khung ảnh</span>
+          <div class="segmented segmented-full" id="wallpaperFitGroup">
+            <button class="seg-item active" data-wp-fit="auto" type="button">Tự động</button>
+            <button class="seg-item" data-wp-fit="cover" type="button">Lấp đầy</button>
+            <button class="seg-item" data-wp-fit="contain" type="button">Trọn ảnh</button>
+            <button class="seg-item" data-wp-fit="fill" type="button">Sát 4 góc</button>
+          </div>
+          <span id="wallpaperFitHint" class="setting-hint">Tự động đo tỷ lệ ảnh và kích thước khung để ảnh luôn khớp
+            đẹp, không bị cắt lệch.</span>
+        </div>
+
+        <div class="setting-group">
+          <div class="slider-head">
+            <span class="setting-label">Căn ngang (Trái ↔ Phải)</span>
+            <span id="wpPosXLabel" class="slider-val">50%</span>
+          </div>
+          <input id="wpPosXSlider" type="range" min="0" max="100" step="1" value="50" class="range-input" />
+        </div>
+
+        <div class="setting-group">
+          <div class="slider-head">
+            <span class="setting-label">Căn dọc (Trên ↔ Dưới)</span>
+            <span id="wpPosYLabel" class="slider-val">50%</span>
+          </div>
+          <input id="wpPosYSlider" type="range" min="0" max="100" step="1" value="50" class="range-input" />
+        </div>
+
+        <div class="setting-group">
+          <div class="slider-head">
+            <span class="setting-label">Độ phủ lớp làm dịu nền (Scrim)</span>
+            <span id="scrimValueLabel" class="slider-val">28%</span>
+          </div>
+          <input id="scrimSlider" type="range" min="0" max="90" step="1" value="28" class="range-input" />
+        </div>
+
+        <div class="setting-group">
+          <div class="slider-head">
+            <span class="setting-label">Độ mờ ảnh nền (Blur)</span>
+            <span id="blurValueLabel" class="slider-val">0px</span>
+          </div>
+          <input id="blurSlider" type="range" min="0" max="24" step="1" value="0" class="range-input" />
+        </div>
+
+        <label class="checkbox-row">
+          <input id="cleanPaperToggle" type="checkbox" checked />
+          <span>Giữ nền sạch tuyệt đối cho vùng viết và đọc bài</span>
+        </label>
+      </div>
+
+      <div class="setting-divider"></div>
+
+      <button id="resetThemeBtn" class="btn btn-secondary" type="button">Đặt lại giao diện mặc định</button>
+    </div>
+  </aside>
+
+  <!-- HISTORY DRAWER -->
+  <aside id="historyDrawer" class="drawer hidden" aria-label="Lịch sử bài đã chấm">
+    <div class="drawer-head">
+      <h3>Lịch sử bài chấm</h3>
+      <button id="closeHistoryBtn" class="icon-close" type="button" aria-label="Đóng">×</button>
+    </div>
+    <div id="historyList" class="drawer-body"></div>
+  </aside>
+
+  <!-- EXACT TEXT EXPORT MODAL -->
+  <div id="exportModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-head">
+      <h3 id="exportModalTitle">Xuất văn bản bài viết</h3>
+      <button id="closeExportBtn" class="icon-close" type="button" aria-label="Đóng">×</button>
+    </div>
+
+    <div class="modal-body">
+      <div id="exportMetaSummary" class="export-meta-box"></div>
+
+      <div class="export-preview-wrap">
+        <div class="setting-label">Nội dung gốc sẽ xuất (nguyên văn từ trình soạn thảo)</div>
+        <pre id="exportTextPreview" class="export-preview"></pre>
+      </div>
+
+      <label class="checkbox-row" id="includeAnalysisRow">
+        <input id="exportIncludeAnalysis" type="checkbox" />
+        <span>Kèm nhận xét khảo thí &amp; Bài chỉnh đã qua chỉnh sửa (tách thành mục riêng phía dưới)</span>
+      </label>
+      <p id="exportStaleWarning" class="setting-hint hidden"></p>
+
+      <div class="export-actions-grid">
+        <button id="exportCopyBtn" class="btn btn-secondary" type="button">Sao chép</button>
+        <button id="exportTxtBtn" class="btn btn-secondary" type="button">Tải .txt</button>
+        <button id="exportMdBtn" class="btn btn-secondary" type="button">Tải .md</button>
+        <button id="exportDocxBtn" class="btn btn-primary" type="button">Tải .docx</button>
+        <button id="exportPrintBtn" class="btn btn-secondary" type="button">In bài viết</button>
+      </div>
+      <div id="exportFeedback" class="export-feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- SUBTLE LOADING STATUS -->
+  <div id="loadingToast" class="loading-pill hidden" role="status" aria-live="polite">
+    <span class="spinner"></span>
+    <span>Đang chấm bài theo chuẩn IELTS...</span>
+  </div>
+
+  <script src="/engine/promptBank.js?v=10"></script>
+  <script src="/engine/evaluator.js?v=10"></script>
+  <script src="/app.js?v=10"></script>
+</body>
+
+</html>

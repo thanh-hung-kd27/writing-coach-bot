@@ -1,0 +1,14 @@
+{
+  "name": "writing-coach-bot",
+  "version": "2.0.0",
+  "description": "IELTS Writing Task 1 & Task 2 practice and 4-criteria evaluation web app.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "open": "node server.js --open",
+    "test": "node --test test/evaluator.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

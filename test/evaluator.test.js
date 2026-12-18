@@ -1,0 +1,380 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  EXAMINER_SYSTEM_PROMPT,
+  EVALUATION_JSON_SCHEMA,
+  SAMPLE_ESSAYS,
+  roundIeltsBand,
+  computeOfficialOverall,
+  evaluateEssay,
+  parseJsonFromModelText,
+  mergeApiEvaluation
+} = require('../evaluator');
+const { TASK1_TYPES, TASK1_PROMPTS, TASK2_PROMPTS } = require('../promptBank');
+const { buildEssayDocx } = require('../docxBuilder');
+const { createAppServer } = require('../server');
+
+test('Official IELTS rounding (0.25 -> 0.5, 0.75 -> 1.0) and ceiling cap protection work across 0.0–9.0', () => {
+  assert.equal(roundIeltsBand(0.0), 0.0);
+  assert.equal(roundIeltsBand(6.125), 6.0);
+  assert.equal(roundIeltsBand(6.25), 6.5);
+  assert.equal(roundIeltsBand(6.625), 6.5);
+  assert.equal(roundIeltsBand(6.75), 7.0);
+  assert.equal(roundIeltsBand(9.0), 9.0);
+
+  const capped = computeOfficialOverall({
+    taskAchievement: 3.0,
+    coherenceCohesion: 8.0,
+    lexicalResource: 8.0,
+    grammaticalRange: 8.0
+  });
+  assert.equal(capped.ceilingCapApplied, true);
+  assert.equal(capped.overall, 4.0);
+});
+
+test('Radial Band Gauge math follows exact clamp(band / 9.0, 0, 1) and supports prefers-reduced-motion', () => {
+  const clampProgress = (band) => Math.max(0, Math.min(1, Number(band) / 9.0));
+  assert.equal(clampProgress(0.0), 0);
+  assert.equal(clampProgress(4.5), 0.5);
+  assert.equal(clampProgress(9.0), 1);
+  // 4.0 must be 4/9 (~44.44%), NOT 25% (1/4)
+  assert.ok(Math.abs(clampProgress(4.0) - 4 / 9) < 1e-9);
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.ok(css.includes('prefers-reduced-motion: reduce'));
+  assert.ok(css.includes('stroke-dashoffset'));
+
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.ok(appJs.includes('n / 9.0'));
+});
+
+test('Task 1 prompt bank covers all 7 Academic types with light-mode visuals and ground-truth facts', () => {
+  assert.equal(TASK1_TYPES.length, 7);
+  const subTypes = new Set(TASK1_PROMPTS.map((p) => p.subType));
+  for (const type of TASK1_TYPES) {
+    assert.ok(subTypes.has(type.id), `Missing Task 1 type ${type.id}`);
+  }
+  for (const p of TASK1_PROMPTS) {
+    assert.ok(p.groundTruth && p.groundTruth.factsSummary, `Missing groundTruth for ${p.id}`);
+    assert.equal(p.visualHtml.includes('#0d1118'), false, 'Task 1 visuals must use light theme');
+  }
+  assert.ok(TASK2_PROMPTS.length >= 5);
+});
+
+test('Full Band 0.0–9.0 differentiation: empty -> 0.0, gibberish -> 1.0, weak -> <= 4.5, flawed mid -> 5.0, strong -> >= 7.5', () => {
+  const emptyRes = evaluateEssay({ prompt: 'Test', essayText: '', taskType: 'task2' });
+  assert.equal(emptyRes.scores.overall, 0.0);
+
+  const gibberishRes = evaluateEssay({ prompt: 'Test', essayText: 'asdf qwer zxcv hjkl uiop', taskType: 'task2' });
+  assert.equal(gibberishRes.scores.overall, 1.0);
+
+  const weakSample = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t2_band4');
+  const weakRes = evaluateEssay({ prompt: weakSample.prompt, essayText: weakSample.essayText, taskType: 'task2' });
+  assert.ok(weakRes.scores.overall <= 4.5, `Weak essay should not inflate (got ${weakRes.scores.overall})`);
+  assert.ok(weakRes.executiveSummary.hardPenalties.length >= 2);
+  assert.ok(weakRes.annotations.some((a) => a.isCliche), 'Should detect memorized cliché');
+  assert.ok(weakRes.annotations.some((a) => a.categoryLabel.includes('hedging')), 'Should detect absolute claims');
+
+  const midFlawed = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t2_band55');
+  const midRes = evaluateEssay({ prompt: midFlawed.prompt, essayText: midFlawed.essayText, taskType: 'task2' });
+  assert.ok(midRes.scores.overall >= 4.5 && midRes.scores.overall <= 6.0);
+  assert.ok(midRes.annotations.some((a) => a.isForcedVocab));
+  assert.ok(midRes.annotations.some((a) => a.severity === 'systemic'));
+  assert.ok(Array.isArray(midRes.criteria.task.issues) && midRes.criteria.task.issues.length >= 1, 'Task Response should expose explicit diagnostic issues');
+  assert.equal(midRes.refinedVersion.paragraphs.length, 4);
+  assert.ok(midRes.refinedVersion.keyChanges.length >= 5);
+
+  // Single-paragraph Task 2 essay must flag missing paragraph separation in Task Response outline & issues
+  const oneParaRes = evaluateEssay({
+    prompt: weakSample.prompt,
+    essayText: 'Social media causes distractions for students every day. Parents and schools should guide children carefully to reduce phone use and build healthy habits.',
+    taskType: 'task2'
+  });
+  assert.ok(oneParaRes.criteria.task.outline.some((o) => o.status.includes('Chưa chia đoạn')));
+  assert.ok(oneParaRes.criteria.task.issues.length >= 2);
+
+  const strongSample = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t2_band8');
+  const strongRes = evaluateEssay({ prompt: strongSample.prompt, essayText: strongSample.essayText, taskType: 'task2' });
+  assert.ok(strongRes.scores.overall >= 7.5);
+  assert.ok(strongRes.executiveSummary.strengths.length >= 1 && strongRes.executiveSummary.strengths.length <= 2);
+  assert.ok(strongRes.executiveSummary.weaknesses.length <= 3);
+  assert.ok(
+    Array.isArray(strongRes.executiveSummary.improvements) && strongRes.executiveSummary.improvements.length >= 1,
+    'Every evaluation with weaknesses must provide linked improvements'
+  );
+  assert.ok(
+    strongRes.executiveSummary.improvements.every((im) => im.relatedTo && im.action && im.action.length > 20)
+  );
+
+  // Plural "problems" + "drawbacks" + modal hedging ("can fuel") must be recognized accurately in Task Response
+  const cleanUserEssay =
+    'In recent years, social networking platforms have become a dominant part of daily life, with growing numbers of people devoting hours to scrolling each day. Although these sites offer convenient entertainment and connectivity, overusing them creates serious drawbacks that require coordinated action from both individuals and institutions.\n\n' +
+    'The primary problems stem from cognitive, emotional, and physical strain. First, constant exposure to short-form videos and algorithm-driven feeds erodes attention spans, making deep study or sustained work harder to maintain. At the same time, comparing oneself against heavily curated posts can fuel anxiety, low self-esteem, and a sense of isolation—especially when online chats replace face-to-face conversations. Physically, late-night screen habits disrupt sleep quality and encourage sedentary routines, which over time can leave users fatigued and less active.\n\n' +
+    'Addressing this trend effectively calls for practical self-regulation alongside broader structural support. On a personal level, people can set strict daily app timers, turn off non-essential notifications, and establish screen-free windows before bed so that sleep and real-world hobbies reclaim lost hours. Schools and families can reinforce these habits by promoting sports, volunteering, and reading clubs while teaching digital literacy so learners recognize how engagement loops work. Finally, policymakers and tech companies should encourage safer defaults—such as clear usage reminders and age-appropriate protections—rather than relying solely on willpower.\n\n' +
+    'In conclusion, heavy social media use undermines concentration, mood, and physical health, but practical habits and better platform design can mitigate these risks.';
+  const cleanRes = evaluateEssay({
+    prompt: weakSample.prompt,
+    essayText: cleanUserEssay,
+    taskType: 'task2'
+  });
+  assert.equal(cleanRes.schemaVersion, 4);
+  assert.equal(
+    cleanRes.executiveSummary.hardPenalties.some((p) => p.includes('chưa phân tích vấn đề')),
+    false,
+    'Plural "problems" and "drawbacks" must satisfy Problem & Solution prompt completeness'
+  );
+  assert.ok(cleanRes.scores.taskAchievement >= 6.0 && !Number.isNaN(cleanRes.scores.taskAchievement));
+
+  // Deep evidence-backed analysis must be populated for ALL 4 criteria even on clean essays
+  for (const key of ['task', 'cohesion', 'lexical', 'grammar']) {
+    const deep = cleanRes.criteria[key].deepAnalysis;
+    assert.ok(Array.isArray(deep) && deep.length >= 3, `Expected >= 3 deepAnalysis bullets for ${key}`);
+    assert.ok(
+      deep.some((item) => Array.isArray(item.evidence) && item.evidence.length >= 1 && item.evidence[0].quote.length > 10),
+      `Expected verbatim essay evidence quotes for ${key}`
+    );
+  }
+  assert.ok(
+    Array.isArray(cleanRes.criteria.lexical.wordUpgrades) && cleanRes.criteria.lexical.wordUpgrades.length >= 4,
+    'Expected contextual wordUpgrades with whyUse rationale even on clean Band 7+ essays'
+  );
+  for (const u of cleanRes.criteria.lexical.wordUpgrades) {
+    assert.ok(u.original && u.upgrade && u.whyUse && u.whyUse.length > 25, 'Every wordUpgrade must explain why to use it');
+    assert.ok(u.sentence.includes(u.original), 'Every wordUpgrade evidence sentence must contain original phrase verbatim');
+  }
+  assert.ok(cleanRes.refinedVersion.keyChanges.length >= 4, 'Refined version should show selective lexical upgrades on clean essays');
+  assert.ok(cleanRes.refinedVersion.keyChanges.every((ch) => typeof ch.whyUse === 'string' && ch.whyUse.length > 15));
+});
+
+test('Task 1 fact-grounding catches fabricated figures, prompt copying, personal opinions, and missing Overview', () => {
+  const flawedT1 = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t1_energy_flawed');
+  const res = evaluateEssay({
+    prompt: flawedT1.prompt,
+    essayText: flawedT1.essayText,
+    taskType: 'task1',
+    task1PromptId: flawedT1.promptId,
+    task1SubType: flawedT1.task1SubType
+  });
+
+  assert.ok(res.scores.taskAchievement <= 4.0);
+  assert.ok(res.annotations.some((a) => a.categoryLabel.includes('Sai số liệu')));
+  assert.ok(res.annotations.some((a) => a.categoryLabel.includes('Chép nguyên văn')));
+  assert.ok(res.annotations.some((a) => a.categoryLabel.includes('Lệch văn phong Task 1')));
+  assert.ok(res.executiveSummary.hardPenalties.some((p) => p.includes('Overview')));
+
+  const goodT1 = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t1_energy_good');
+  const goodRes = evaluateEssay({
+    prompt: goodT1.prompt,
+    essayText: goodT1.essayText,
+    taskType: 'task1',
+    task1PromptId: goodT1.promptId,
+    task1SubType: goodT1.task1SubType
+  });
+  assert.ok(goodRes.scores.overall >= 7.5);
+  assert.equal(goodRes.annotations.filter((a) => a.categoryLabel.includes('Sai số liệu')).length, 0);
+  assert.ok(goodRes.criteria.task.deepAnalysis.length >= 4);
+  assert.ok(goodRes.criteria.lexical.wordUpgrades.length >= 5, 'Strong Task 1 essay must still receive PhD lexical upgrades');
+  assert.equal(goodRes.refinedVersion.style, 'phd-academic');
+  assert.ok(goodRes.refinedVersion.keyChanges.length >= 6, 'Task 1 PhD refined version must apply multi-paragraph upgrades');
+  assert.ok(res.criteria.lexical.wordUpgrades.length >= 3);
+
+  const procT1 = SAMPLE_ESSAYS.find((s) => s.id === 'sample_t1_process');
+  const procRes = evaluateEssay({
+    prompt: procT1.prompt,
+    essayText: procT1.essayText,
+    taskType: 'task1',
+    task1PromptId: procT1.promptId,
+    task1SubType: procT1.task1SubType
+  });
+  assert.equal(procRes.refinedVersion.style, 'phd-academic');
+  assert.ok(procRes.criteria.lexical.wordUpgrades.length >= 5, 'Task 1 Process essay must get PhD technical upgrades');
+  assert.ok(procRes.refinedVersion.keyChanges.length >= 5);
+  assert.ok(procRes.criteria.task.deepAnalysis.some((d) => d.aspect.includes('Thể bị động')));
+});
+
+test('DOCX exporter creates valid OOXML ZIP preserving exact verbatim user essay and strictly separating optional AI commentary', () => {
+  const exactUserEssay = 'My custom draft line one: I am disagree with this.\n\nSecond paragraph keeps exact typos & symbols <tag>.';
+  const ev = evaluateEssay({ prompt: 'Test prompt', essayText: exactUserEssay, taskType: 'task2' });
+
+  // 1. Default export (user text ONLY — zero AI suggestions or refined version)
+  const rawOnlyBuf = buildEssayDocx({
+    taskLabel: 'IELTS Writing Task 2',
+    prompt: 'Test prompt',
+    wordCount: 19,
+    exportedAt: '18/12/2026',
+    userEssay: exactUserEssay,
+    includeAnalysis: false,
+    evaluation: ev
+  });
+  assert.equal(rawOnlyBuf[0], 0x50); // 'P'
+  assert.equal(rawOnlyBuf[1], 0x4b); // 'K'
+  const rawXmlText = rawOnlyBuf.toString('utf8');
+  assert.ok(rawXmlText.includes('word/document.xml'));
+  assert.ok(rawXmlText.includes('I am disagree with this.'), 'Must preserve exact user text verbatim');
+  assert.ok(rawXmlText.includes('&lt;tag&gt;'), 'Must safely XML-escape special characters');
+  assert.equal(rawXmlText.includes('PHẦN THAM KHẢO'), false, 'Must NOT include AI feedback when includeAnalysis is false');
+
+  // 2. Optional export WITH separated examiner commentary
+  const withAnalysisBuf = buildEssayDocx({
+    taskLabel: 'IELTS Writing Task 2',
+    prompt: 'Test prompt',
+    wordCount: 19,
+    exportedAt: '18/12/2026',
+    userEssay: exactUserEssay,
+    includeAnalysis: true,
+    evaluation: ev
+  });
+  const withAnalysisText = withAnalysisBuf.toString('utf8');
+  assert.ok(withAnalysisText.includes('BÀI VIẾT GỐC CỦA NGƯỜI DÙNG'));
+  assert.ok(withAnalysisText.includes('I am disagree with this.'), 'Original user text must remain untouched');
+  assert.ok(withAnalysisText.includes('PHẦN THAM KHẢO: NHẬN XÉT KHẢO THÍ'));
+  assert.ok(withAnalysisText.includes('Bài chỉnh đã qua chỉnh sửa (PhD Academic Style'));
+});
+
+test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official rounding & ceiling caps', () => {
+  assert.ok(EXAMINER_SYSTEM_PROMPT.includes('0.0 to 9.0'));
+  assert.ok(EXAMINER_SYSTEM_PROMPT.includes('PhD Academic Writing Style'));
+  assert.ok(EVALUATION_JSON_SCHEMA.required.includes('refinedVersion'));
+
+  const parsed = parseJsonFromModelText('```json\n{"scores":{"taskAchievement":4.0,"coherenceCohesion":7.5,"lexicalResource":7.5,"grammaticalRange":7.5}}\n```');
+  const merged = mergeApiEvaluation({
+    apiJson: parsed,
+    prompt: SAMPLE_ESSAYS[2].prompt,
+    essayText: SAMPLE_ESSAYS[2].essayText,
+    taskType: 'task2'
+  });
+  assert.equal(merged.scores.ceilingCapApplied, true);
+  assert.equal(merged.scores.overall, 5.0);
+});
+
+test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export modal, and /api/export/docx', async () => {
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const htmlRes = await fetch(`${baseUrl}/`);
+    assert.equal(htmlRes.status, 200);
+    const html = await htmlRes.text();
+
+    // Initial HTML starts directly in Write mode (blank editor, not pre-filled annotated essay)
+    assert.ok(html.includes('id="viewEditBtn" class="seg-item active"'));
+    assert.ok(html.includes('id="editorContainer" class="editor-surface"'));
+    assert.ok(html.includes('id="annotatedContainer" class="paper-surface hidden"'));
+    assert.equal(htmlRes.headers.get('cache-control'), 'no-store');
+
+    // Unified "Chi tiết" tab replaces separate "Phân tích 4 tiêu chí" & "Bản viết nâng cấp" tabs
+    assert.ok(html.includes('data-view="annotations"'));
+    assert.ok(html.includes('data-view="details"'));
+    assert.equal(html.includes('data-view="criteria"'), false);
+    assert.equal(html.includes('data-view="refined"'), false);
+
+    // Radial SVG gauges present for Overall + all 4 criteria
+    assert.ok(html.includes('id="overallGaugeArc"'));
+    assert.ok(html.includes('id="gaugeArcTask"'));
+    assert.ok(html.includes('id="gaugeArcCohesion"'));
+    assert.ok(html.includes('id="gaugeArcLexical"'));
+    assert.ok(html.includes('id="gaugeArcGrammar"'));
+
+    // Theme & smart auto-fit wallpaper customizer controls present
+    assert.ok(html.includes('id="wallpaperStage"'));
+    assert.ok(html.includes('id="wallpaperImg"'));
+    assert.ok(html.includes('id="wallpaperBackdrop"'));
+    assert.ok(html.includes('data-wp-fit="auto"'));
+    assert.ok(html.includes('id="themeDrawer"'));
+    assert.ok(html.includes('id="wallpaperFileInput"'));
+    assert.ok(html.includes('id="wallpaperFitGroup"'));
+    assert.ok(html.includes('id="wpPosXSlider"'));
+    assert.ok(html.includes('id="wpPosYSlider"'));
+    assert.ok(html.includes('id="scrimSlider"'));
+    assert.ok(html.includes('id="blurSlider"'));
+    assert.ok(html.includes('id="cleanPaperToggle"'));
+
+    const cssRes = await fetch(`${baseUrl}/styles.css`);
+    assert.equal(cssRes.status, 200);
+    const cssText = await cssRes.text();
+    assert.ok(cssText.includes('.wallpaper-stage'));
+    assert.ok(cssText.includes('.wallpaper-img'));
+    assert.ok(cssText.includes('.wallpaper-backdrop'));
+    assert.ok(cssText.includes('--wallpaper-fit'));
+    assert.ok(cssText.includes('--wallpaper-pos-x'));
+    assert.equal(cssText.includes('transform: scale(1.04)'), false, 'Must not hardcode zoom distortion on wallpaper');
+
+    const appJsRes = await fetch(`${baseUrl}/app.js`);
+    assert.equal(appJsRes.status, 200);
+    const appJsText = await appJsRes.text();
+    assert.ok(appJsText.includes('computeEffectiveWallpaperFit'));
+    assert.ok(appJsText.includes('ResizeObserver'));
+    assert.equal(appJsText.includes('Máy chủ nền đang chạy'), false, 'Legacy server alert must be completely removed');
+    assert.equal(appJsText.includes('Điểm yếu cốt lõi'), false, 'Must use "Điểm yếu" without "cốt lõi"');
+    assert.ok(appJsText.includes('Nên cải thiện'));
+
+    // Shared universal browser engine scripts are served cleanly
+    const pbJsRes = await fetch(`${baseUrl}/engine/promptBank.js`);
+    assert.equal(pbJsRes.status, 200);
+    const evJsRes = await fetch(`${baseUrl}/engine/evaluator.js`);
+    assert.equal(evJsRes.status, 200);
+    assert.ok(html.includes('/engine/promptBank.js'));
+    assert.ok(html.includes('/engine/evaluator.js'));
+
+    // Exact text export modal present
+    assert.ok(html.includes('id="exportModal"'));
+    assert.ok(html.includes('id="exportCopyBtn"'));
+    assert.ok(html.includes('id="exportTxtBtn"'));
+    assert.ok(html.includes('id="exportMdBtn"'));
+    assert.ok(html.includes('id="exportDocxBtn"'));
+    assert.ok(html.includes('id="exportPrintBtn"'));
+
+    // Removed clutter absent
+    assert.equal(/targetBand|aim band|mục tiêu/i.test(html), false);
+    assert.equal(/random/i.test(html), false);
+    assert.equal(/Offline Coach|Chế độ Coach/i.test(html), false);
+
+    // Test POST /api/export/docx endpoint
+    const docxRes = await fetch(`${baseUrl}/api/export/docx`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        taskLabel: 'IELTS Writing Task 2',
+        prompt: 'Sample prompt',
+        wordCount: 8,
+        userEssay: 'Exact verbatim user essay text right here.',
+        includeAnalysis: false
+      })
+    });
+    assert.equal(docxRes.status, 200);
+    assert.ok(docxRes.headers.get('content-type').includes('wordprocessingml.document'));
+    const docxArrayBuf = await docxRes.arrayBuffer();
+    const buf = Buffer.from(docxArrayBuf);
+    assert.equal(buf[0], 0x50);
+    assert.equal(buf[1], 0x4b);
+    assert.ok(buf.toString('utf8').includes('Exact verbatim user essay text right here.'));
+
+    // Test core evaluate + history lifecycle
+    const evalRes = await fetch(`${baseUrl}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: SAMPLE_ESSAYS[1].prompt,
+        essayText: SAMPLE_ESSAYS[1].essayText,
+        taskType: 'task2',
+        saveHistory: true
+      })
+    });
+    assert.equal(evalRes.status, 200);
+    const evalData = await evalRes.json();
+    assert.ok(evalData.scores.overall >= 0.0 && evalData.scores.overall <= 9.0);
+
+    const histRes = await fetch(`${baseUrl}/api/history`);
+    const histData = await histRes.json();
+    assert.ok(histData.evaluations.length >= 1);
+    const id = histData.evaluations[0].id;
+    const delRes = await fetch(`${baseUrl}/api/history/${id}`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
