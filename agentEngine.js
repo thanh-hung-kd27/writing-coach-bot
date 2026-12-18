@@ -6,16 +6,22 @@ const { findTask1PromptByIdOrText, TASK2_PROMPTS } = require('./public/engine/pr
  */
 const AVAILABLE_MODELS = [
   {
+    id: 'google/gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash Lite',
+    provider: 'Google',
+    note: 'Tốc độ cực nhanh (~4–6 giây), trả lời mượt như ChatGPT'
+  },
+  {
     id: 'google/gemini-3.5-flash',
     label: 'Gemini 3.5 Flash',
     provider: 'Google',
-    note: 'Phản hồi siêu nhanh (1–3 giây), thông minh & hỗ trợ công cụ'
+    note: 'Phân tích sâu hơn, hỗ trợ gọi công cụ phức tạp'
   },
   {
     id: 'google/gemini-3.8-flash',
     label: 'Gemini 3.8 Flash',
     provider: 'Google',
-    note: 'Lập luận chuyên sâu, phản hồi sắc bén'
+    note: 'Lập luận chuyên sâu bậc cao (phản hồi chậm hơn)'
   },
   {
     id: 'openai/gpt-5.4-mini',
@@ -44,10 +50,10 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'AIzaSy...',
     keyHelpUrl: 'https://aistudio.google.com/apikey',
     keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-    defaultModel: 'gemini-3.5-flash',
+    defaultModel: 'gemini-3.5-flash-lite',
     models: [
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Siêu nhanh · Miễn phí)' },
-      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Nhẹ · Cực nhanh)' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Cực nhanh · Khuyên dùng)' },
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Cân bằng)' },
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Chuyên sâu)' },
       { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
     ]
@@ -115,7 +121,7 @@ const PROVIDER_CATALOG = [
     keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
     keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
     keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-    defaultModel: 'google/gemini-3.5-flash',
+    defaultModel: 'google/gemini-3.5-flash-lite',
     models: AVAILABLE_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
   }
 ];
@@ -123,7 +129,7 @@ const PROVIDER_CATALOG = [
 const DEFAULT_MODEL_ID =
   AVAILABLE_MODELS.some((m) => m.id === process.env.AI_GATEWAY_MODEL)
     ? process.env.AI_GATEWAY_MODEL
-    : 'google/gemini-3.5-flash';
+    : 'google/gemini-3.5-flash-lite';
 
 const AVAILABLE_TOOLS = [
   {
