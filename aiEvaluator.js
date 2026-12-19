@@ -61,7 +61,9 @@ THÔNG SỐ KỸ THUẬT:
 ${signals}
 
 BÀI VIẾT CỦA THÍ SINH:
-${indexedParagraphs || essayText}`;
+${indexedParagraphs || essayText}
+
+YÊU CẦU NGÔN NGỮ BẮT BUỘC: Toàn bộ overviewNarrative, strengths, weaknesses, improvements, summary, aspect, status, note, analysis, whyOrAction, reason và whyUse PHẢI viết bằng TIẾNG VIỆT học thuật tự nhiên (không viết phần giải thích bằng tiếng Anh). Chỉ giữ nguyên TIẾNG ANH cho quote, spanText, highlight, original, upgrade, suggestion, sentence, rewrittenSentence và fixedSentence.`;
 }
 
 /**
