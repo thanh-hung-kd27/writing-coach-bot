@@ -1234,7 +1234,7 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
 
   emit({
     type: 'status',
-    text: `Đang kết nối ${resolved.providerLabel} (${resolved.modelId})...`
+    text: 'Đang suy nghĩ...'
   });
 
   let lastErr = null;
@@ -1261,7 +1261,7 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
     if (i > 0) {
       emit({
         type: 'status',
-        text: `Đang chuyển nhanh sang ${activeTarget.modelId}...`
+        text: 'Đang chuẩn bị phản hồi...'
       });
     }
 

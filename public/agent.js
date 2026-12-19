@@ -509,29 +509,16 @@
     }
 
     function getActiveRuntimeSummary() {
-      if (hasActiveUserConnection()) {
-        const p = getProviderInfo(st.connection.provider);
-        const m = st.connection.model || p?.defaultModel || '';
+      const active = getActiveAgent();
+      if (hasActiveUserConnection() || hasDirectServerKey()) {
         return {
           connected: true,
-          label: `${p ? p.label.split(' (')[0] : st.connection.provider} · ${m}`
-        };
-      }
-      if (hasDirectServerKey()) {
-        return {
-          connected: true,
-          label: st.serverGateway.label
-        };
-      }
-      if (st.serverGateway.method === 'oidc') {
-        return {
-          connected: false,
-          label: 'Chưa gắn API Key (nhấn Kết nối AI để dùng Gemini/Groq miễn phí)'
+          label: active?.role || 'Sẵn sàng hỗ trợ IELTS Writing'
         };
       }
       return {
         connected: false,
-        label: 'Chưa kết nối AI · Nhấn Kết nối AI để trả lời như ChatGPT/Claude'
+        label: 'Chưa kết nối AI · Nhấn Kết nối AI để trả lời tự do'
       };
     }
 
@@ -598,7 +585,240 @@
       if (dom.connectPanel) dom.connectPanel.classList.toggle('hidden', mode !== 'connect');
     }
 
-    function renderThread() {
+    function prefersReducedMotion() {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function isNearBottom(el, threshold = 72) {
+      if (!el) return true;
+      return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+    }
+
+    function scrollThreadToBottom(force = false) {
+      if (!dom.thread) return;
+      if (force || isNearBottom(dom.thread)) {
+        dom.thread.scrollTop = dom.thread.scrollHeight;
+      }
+    }
+
+    function appendCaretToBodyHtml(html) {
+      if (!html) return html;
+      const closingMatch = html.match(/(<\/(?:p|li|blockquote|h4)>)\s*$/);
+      if (closingMatch) {
+        const idx = html.lastIndexOf(closingMatch[1]);
+        return `${html.slice(0, idx)}<span class="agent-caret" aria-hidden="true"></span>${html.slice(idx)}`;
+      }
+      return `${html}<span class="agent-caret" aria-hidden="true"></span>`;
+    }
+
+    function buildToolsHtml(msg) {
+      if (!Array.isArray(msg.tools) || !msg.tools.length) return '';
+      return `<div class="agent-tool-list">
+        ${msg.tools
+          .map(
+            (t) => `
+          <div class="agent-tool-item ${t.done ? '' : 'is-running'}">
+            <span class="agent-tool-left">
+              <span class="status-dot ${t.done ? 'dot-ok' : 'dot-warn'}"></span>
+              <span class="agent-tool-name">${esc(t.label || t.toolName)}</span>
+            </span>
+            <span class="agent-tool-summary">${esc(t.summary || (t.done ? 'Hoàn thành' : 'Đang chạy...'))}</span>
+          </div>
+        `
+          )
+          .join('')}
+      </div>`;
+    }
+
+    function buildProposalsHtml(msg) {
+      if (!Array.isArray(msg.proposals) || !msg.proposals.length) return '';
+      return msg.proposals
+        .map(
+          (p) => `
+        <div class="agent-proposal-card" data-proposal-id="${esc(p.id)}">
+          <div class="agent-proposal-head">
+            <span class="agent-proposal-title">${esc(p.title)}</span>
+            <span class="agent-proposal-mode">${esc(proposalModeLabel(p.mode))}</span>
+          </div>
+          ${p.rationale ? `<p class="agent-proposal-rationale">${esc(p.rationale)}</p>` : ''}
+          <div class="agent-proposal-diff">
+            ${p.targetText ? `<div class="agent-proposal-old">${esc(p.targetText)}</div>` : ''}
+            <div class="agent-proposal-new">${esc(p.newText)}</div>
+          </div>
+          <div class="agent-proposal-actions">
+            ${
+              p.applied
+                ? '<span class="agent-proposal-status">Đã áp dụng vào khung viết</span>'
+                : `<button class="btn btn-primary btn-sm apply-proposal-btn" data-msg-id="${esc(msg.id)}" data-prop-id="${esc(p.id)}" type="button">Áp dụng vào khung viết</button>`
+            }
+          </div>
+        </div>
+      `
+        )
+        .join('');
+    }
+
+    function buildAssistantBodyHtml(msg) {
+      const visibleText =
+        typeof msg.displayedLen === 'number' && msg.displayedLen < msg.content.length
+          ? msg.content.slice(0, msg.displayedLen)
+          : msg.content;
+      const isActivelyAnimating = Boolean(msg.streaming || (typeof msg.displayedLen === 'number' && msg.displayedLen < msg.content.length));
+
+      if (!visibleText.trim()) {
+        return `<div class="agent-typing-row">
+          <span class="agent-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>${esc(msg.statusText || 'Đang suy nghĩ...')}</span>
+        </div>`;
+      }
+
+      const rendered = renderSafeMarkdown(visibleText);
+      return isActivelyAnimating ? appendCaretToBodyHtml(rendered) : rendered;
+    }
+
+    function bindProposalButtonsIn(container, thread) {
+      container.querySelectorAll('.apply-proposal-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msg = thread.find((m) => m.id === btn.dataset.msgId);
+          const prop = msg?.proposals?.find((p) => p.id === btn.dataset.propId);
+          if (!prop) return;
+          const appliedOk = host.applyEditorProposal(prop);
+          if (appliedOk) {
+            prop.applied = true;
+            renderContextStrip();
+            updateAssistantMessageDom(msg, thread);
+          }
+        });
+      });
+
+      container.querySelectorAll('.open-connect-cta-btn').forEach((btn) => {
+        btn.addEventListener('click', openConnectPanel);
+      });
+    }
+
+    function updateAssistantMessageDom(msg, thread) {
+      if (!dom.thread || !msg) return false;
+      const msgEl = dom.thread.querySelector(`[data-msg-id="${msg.id}"]`);
+      if (!msgEl) return false;
+
+      const isBusy = Boolean(msg.streaming || (typeof msg.displayedLen === 'number' && msg.displayedLen < msg.content.length));
+      msgEl.classList.toggle('is-streaming', isBusy);
+
+      const modeEl = msgEl.querySelector('.agent-msg-mode');
+      if (modeEl) {
+        modeEl.textContent = isBusy ? msg.statusText || 'Đang trả lời...' : msg.needsAiSetup ? 'Cần kết nối AI' : '';
+      }
+
+      const toolsSlot = msgEl.querySelector('.agent-tools-slot');
+      if (toolsSlot) {
+        const nextTools = buildToolsHtml(msg);
+        if (toolsSlot.dataset.sig !== `${msg.tools.length}:${msg.tools.map((t) => `${t.done}:${t.summary}`).join('|')}`) {
+          toolsSlot.dataset.sig = `${msg.tools.length}:${msg.tools.map((t) => `${t.done}:${t.summary}`).join('|')}`;
+          toolsSlot.innerHTML = nextTools;
+        }
+      }
+
+      const bodyEl = msgEl.querySelector('.agent-msg-body');
+      if (bodyEl) {
+        bodyEl.innerHTML = buildAssistantBodyHtml(msg);
+      }
+
+      const extrasSlot = msgEl.querySelector('.agent-extras-slot');
+      if (extrasSlot) {
+        const extrasSig = `${msg.proposals.map((p) => `${p.id}:${p.applied}`).join('|')}|${msg.needsAiSetup}|${msg.notice}`;
+        if (extrasSlot.dataset.sig !== extrasSig) {
+          extrasSlot.dataset.sig = extrasSig;
+          const setupCtaHtml = msg.needsAiSetup
+            ? `<div class="agent-setup-cta-row">
+                 <button class="btn btn-primary btn-sm open-connect-cta-btn" type="button">Kết nối AI ngay (Gemini / Groq miễn phí)</button>
+               </div>`
+            : '';
+          const noticeHtml =
+            msg.notice && !msg.needsAiSetup ? `<div class="agent-notice-bar">${esc(msg.notice)}</div>` : '';
+          extrasSlot.innerHTML = `${buildProposalsHtml(msg)}${setupCtaHtml}${noticeHtml}`;
+          bindProposalButtonsIn(extrasSlot, thread);
+        }
+      }
+
+      scrollThreadToBottom(false);
+      return true;
+    }
+
+    let revealRafId = null;
+
+    function cancelSmoothReveal() {
+      if (revealRafId !== null) {
+        cancelAnimationFrame(revealRafId);
+        revealRafId = null;
+      }
+    }
+
+    function startSmoothReveal(msg, thread) {
+      if (prefersReducedMotion()) {
+        msg.displayedLen = msg.content.length;
+        updateAssistantMessageDom(msg, thread);
+        return;
+      }
+      if (revealRafId !== null) return;
+
+      const tick = () => {
+        revealRafId = null;
+        const active = getActiveAgent();
+        if (getThread(active.id) !== thread) return;
+
+        const remaining = msg.content.length - (msg.displayedLen || 0);
+        if (remaining > 0) {
+          // Adaptive smooth cadence: glides smoothly at 60fps without falling behind fast chunks
+          const step = msg.streaming
+            ? Math.max(2, Math.min(14, Math.ceil(remaining * 0.22)))
+            : Math.max(5, Math.min(28, Math.ceil(remaining * 0.35)));
+          msg.displayedLen = Math.min(msg.content.length, (msg.displayedLen || 0) + step);
+          updateAssistantMessageDom(msg, thread);
+          revealRafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        // Caught up completely — update final caret/streaming state once
+        updateAssistantMessageDom(msg, thread);
+        if (msg.streaming) {
+          // Wait until next chunk triggers startSmoothReveal again
+          return;
+        }
+      };
+
+      revealRafId = requestAnimationFrame(tick);
+    }
+
+    function createMessageElement(msg, active, thread) {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-msg-id', msg.id);
+
+      if (msg.role === 'user') {
+        wrap.className = 'agent-msg agent-msg-user';
+        wrap.innerHTML = `
+          <div class="agent-msg-head">
+            <span class="agent-msg-author">Bạn</span>
+          </div>
+          <div class="agent-msg-body">${esc(msg.content)}</div>
+        `;
+        return wrap;
+      }
+
+      const isBusy = Boolean(msg.streaming || (typeof msg.displayedLen === 'number' && msg.displayedLen < msg.content.length));
+      wrap.className = `agent-msg agent-msg-assistant${isBusy ? ' is-streaming' : ''}`;
+      wrap.innerHTML = `
+        <div class="agent-msg-head">
+          <span class="agent-msg-author">${esc(msg.agentName || active.name)}</span>
+          <span class="agent-msg-mode">${isBusy ? esc(msg.statusText || 'Đang trả lời...') : msg.needsAiSetup ? 'Cần kết nối AI' : ''}</span>
+        </div>
+        <div class="agent-tools-slot"></div>
+        <div class="agent-msg-body"></div>
+        <div class="agent-extras-slot"></div>
+      `;
+      return wrap;
+    }
+
+    function renderThread(forceScroll = false) {
       if (!dom.thread) return;
       const active = getActiveAgent();
       const thread = getThread(active.id);
@@ -639,114 +859,31 @@
         return;
       }
 
-      dom.thread.innerHTML = thread
-        .map((msg) => {
-          if (msg.role === 'user') {
-            return `
-              <div class="agent-msg agent-msg-user">
-                <div class="agent-msg-head">
-                  <span class="agent-msg-author">Bạn</span>
-                </div>
-                <div class="agent-msg-body">${esc(msg.content)}</div>
-              </div>
-            `;
-          }
+      // Clear empty state if transitioning to active messages
+      if (dom.thread.querySelector('.agent-empty')) {
+        dom.thread.innerHTML = '';
+      }
 
-          const toolsHtml =
-            Array.isArray(msg.tools) && msg.tools.length
-              ? `<div class="agent-tool-list">
-                  ${msg.tools
-                    .map(
-                      (t) => `
-                    <div class="agent-tool-item">
-                      <span class="agent-tool-left">
-                        <span class="status-dot ${t.done ? 'dot-ok' : 'dot-warn'}"></span>
-                        <span class="agent-tool-name">${esc(t.label || t.toolName)}</span>
-                      </span>
-                      <span class="agent-tool-summary">${esc(t.summary || (t.done ? 'Hoàn thành' : 'Đang chạy...'))}</span>
-                    </div>
-                  `
-                    )
-                    .join('')}
-                </div>`
-              : '';
-
-          const proposalsHtml =
-            Array.isArray(msg.proposals) && msg.proposals.length
-              ? msg.proposals
-                  .map(
-                    (p) => `
-                  <div class="agent-proposal-card" data-proposal-id="${esc(p.id)}">
-                    <div class="agent-proposal-head">
-                      <span class="agent-proposal-title">${esc(p.title)}</span>
-                      <span class="agent-proposal-mode">${esc(proposalModeLabel(p.mode))}</span>
-                    </div>
-                    ${p.rationale ? `<p class="agent-proposal-rationale">${esc(p.rationale)}</p>` : ''}
-                    <div class="agent-proposal-diff">
-                      ${p.targetText ? `<div class="agent-proposal-old">${esc(p.targetText)}</div>` : ''}
-                      <div class="agent-proposal-new">${esc(p.newText)}</div>
-                    </div>
-                    <div class="agent-proposal-actions">
-                      ${
-                        p.applied
-                          ? '<span class="agent-proposal-status">Đã áp dụng vào khung viết</span>'
-                          : `<button class="btn btn-primary btn-sm apply-proposal-btn" data-msg-id="${esc(msg.id)}" data-prop-id="${esc(p.id)}" type="button">Áp dụng vào khung viết</button>`
-                      }
-                    </div>
-                  </div>
-                `
-                  )
-                  .join('')
-              : '';
-
-          const setupCtaHtml = msg.needsAiSetup
-            ? `<div class="agent-setup-cta-row">
-                 <button class="btn btn-primary btn-sm open-connect-cta-btn" type="button">Kết nối AI ngay (Gemini / Groq miễn phí)</button>
-               </div>`
-            : '';
-
-          const noticeHtml =
-            msg.notice && !msg.needsAiSetup ? `<div class="agent-notice-bar">${esc(msg.notice)}</div>` : '';
-
-          return `
-            <div class="agent-msg agent-msg-assistant">
-              <div class="agent-msg-head">
-                <span class="agent-msg-author">${esc(msg.agentName || active.name)}</span>
-                <span class="agent-msg-mode">${msg.streaming ? esc(msg.statusText || 'Đang phản hồi...') : esc(msg.modeLabel || '')}</span>
-              </div>
-              ${toolsHtml}
-              <div class="agent-msg-body">${
-                msg.content.trim()
-                  ? renderSafeMarkdown(msg.content)
-                  : `<p class="muted-copy">${esc(msg.statusText || 'Đang phản hồi...')}</p>`
-              }</div>
-              ${proposalsHtml}
-              ${setupCtaHtml}
-              ${noticeHtml}
-            </div>
-          `;
-        })
-        .join('');
-
-      dom.thread.querySelectorAll('.apply-proposal-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const msg = thread.find((m) => m.id === btn.dataset.msgId);
-          const prop = msg?.proposals?.find((p) => p.id === btn.dataset.propId);
-          if (!prop) return;
-          const appliedOk = host.applyEditorProposal(prop);
-          if (appliedOk) {
-            prop.applied = true;
-            renderContextStrip();
-            renderThread();
-          }
-        });
+      // Remove stale elements if switched agents
+      const validIds = new Set(thread.map((m) => m.id));
+      Array.from(dom.thread.children).forEach((child) => {
+        if (!validIds.has(child.getAttribute('data-msg-id'))) {
+          child.remove();
+        }
       });
 
-      dom.thread.querySelectorAll('.open-connect-cta-btn').forEach((btn) => {
-        btn.addEventListener('click', openConnectPanel);
-      });
+      for (const msg of thread) {
+        let el = dom.thread.querySelector(`[data-msg-id="${msg.id}"]`);
+        if (!el) {
+          el = createMessageElement(msg, active, thread);
+          dom.thread.appendChild(el);
+        }
+        if (msg.role === 'assistant') {
+          updateAssistantMessageDom(msg, thread);
+        }
+      }
 
-      dom.thread.scrollTop = dom.thread.scrollHeight;
+      scrollThreadToBottom(forceScroll);
     }
 
     function setStreamingUI(isStreaming) {
@@ -782,17 +919,17 @@
         role: 'assistant',
         agentName: active.name,
         content: '',
-        statusText: 'Đang gửi yêu cầu...',
+        displayedLen: 0,
+        statusText: 'Đang suy nghĩ...',
         tools: [],
         proposals: [],
         notice: '',
-        modeLabel: '',
         needsAiSetup: false,
         streaming: true
       };
       thread.push(assistantMsg);
 
-      renderThread();
+      renderThread(true);
       setStreamingUI(true);
 
       const controller = new AbortController();
@@ -842,9 +979,10 @@
           if (!evt || typeof evt !== 'object') return;
           if (evt.type === 'status' && typeof evt.text === 'string') {
             assistantMsg.statusText = evt.text;
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'meta') {
-            assistantMsg.modeLabel = evt.modeLabel || (evt.mode === 'llm' ? evt.model : evt.mode === 'needs-ai' ? 'Cần kết nối AI' : 'Công cụ cục bộ');
             if (evt.notice) assistantMsg.notice = evt.notice;
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'tool-call') {
             assistantMsg.statusText = `Đang chạy: ${evt.label || evt.toolName}...`;
             assistantMsg.tools.push({
@@ -853,6 +991,7 @@
               done: false,
               summary: 'Đang chạy...'
             });
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'tool-result') {
             assistantMsg.statusText = 'Đang tổng hợp câu trả lời...';
             const pending = [...assistantMsg.tools].reverse().find((t) => t.toolName === evt.toolName && !t.done);
@@ -867,22 +1006,28 @@
                 summary: evt.summary || 'Hoàn thành'
               });
             }
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'text-delta' && typeof evt.text === 'string') {
-            assistantMsg.statusText = 'Đang viết câu trả lời...';
+            assistantMsg.statusText = 'Đang trả lời...';
             assistantMsg.content += evt.text;
+            startSmoothReveal(assistantMsg, thread);
           } else if (evt.type === 'editor-proposal' && evt.proposal) {
             assistantMsg.proposals.push({ ...evt.proposal, applied: false });
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'evaluation-sync' && evt.evaluation) {
             host.onAgentEvaluation(evt.evaluation);
             renderContextStrip();
           } else if (evt.type === 'needs-ai-setup') {
             assistantMsg.needsAiSetup = true;
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'error') {
             assistantMsg.content += `\n\n**Lỗi:** ${evt.message || 'Không thể xử lý yêu cầu.'}`;
+            assistantMsg.displayedLen = assistantMsg.content.length;
+            updateAssistantMessageDom(assistantMsg, thread);
           } else if (evt.type === 'done') {
             assistantMsg.streaming = false;
+            startSmoothReveal(assistantMsg, thread);
           }
-          renderThread();
         };
 
         while (true) {
@@ -919,7 +1064,7 @@
         assistantMsg.streaming = false;
         st.abortController = null;
         setStreamingUI(false);
-        renderThread();
+        startSmoothReveal(assistantMsg, thread);
         if (dom.input) dom.input.focus();
       }
     }
@@ -1234,12 +1379,13 @@
 
     function bindAgentEvents() {
       dom.agentSelect?.addEventListener('change', () => {
+        cancelSmoothReveal();
         st.activeAgentId = dom.agentSelect.value;
         saveCustomAgents();
         showView('chat');
         renderAgentSelector();
         renderContextStrip();
-        renderThread();
+        renderThread(true);
       });
 
       dom.agentConnectBtn?.addEventListener('click', () => {
@@ -1253,6 +1399,7 @@
       dom.agentCreateBtn?.addEventListener('click', openCreateBuilder);
       dom.agentEditBtn?.addEventListener('click', openEditBuilder);
       dom.agentResetChatBtn?.addEventListener('click', () => {
+        cancelSmoothReveal();
         if (st.streaming && st.abortController) st.abortController.abort();
         const active = getActiveAgent();
         st.threads[active.id] = [];
