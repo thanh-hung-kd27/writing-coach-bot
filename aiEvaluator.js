@@ -26,7 +26,7 @@ NGUYÊN TẮC TỐI THƯỢNG — PHÂN TÍCH ĐỘC BẢN THEO TỪNG BÀI, KH�
    - weaknesses: 1–3 điểm yếu cụ thể đang kéo tụt band của bài này.
    - improvements: 1–3 hành động cải thiện cụ thể gắn trực tiếp với từng điểm yếu kèm ví dụ tiếng Anh nâng cấp ngay từ bài này.
    - Mỗi tiêu chí (task, cohesion, lexical, grammar): summary 2–3 câu riêng cho bài này + đúng 3 mục deepAnalysis (trích quote nguyên văn từ bài viết).
-   - lexical.wordUpgrades: 4–5 từ/cụm có thật NGUYÊN VĂN trong bài cần nâng cấp kèm lý do học thuật chi tiết (whyUse) và câu viết lại.
+   - lexical.wordUpgrades: 4–5 từ/cụm có thật NGUYÊN VĂN trong bài cần nâng cấp kèm lý do học thuật chi tiết (whyUse) và câu viết lại. Ưu tiên collocation học thuật chuẩn IELTS Band 8.0–9.0 / PhD Academic Style (tránh hoàn toàn từ báo chí/cảm tính như skyrocketed, huge, very, a lot, super).
    - annotations: 0–6 lỗi tiêu biểu nhất có spanText nằm nguyên văn trong bài.`;
 
 function buildStructuredPrompt({ prompt, essayText, taskType, task1PromptId, base }) {
@@ -226,7 +226,7 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
 
   const candidates = [resolved];
   if (resolved.provider === 'google' && !conn.model) {
-    for (const backupId of ['gemini-3.5-flash']) {
+    for (const backupId of ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash']) {
       if (backupId !== resolved.modelId) {
         const b = await resolveLanguageModel({ ...conn, provider: 'google', model: backupId }, { model: DEFAULT_MODEL_ID });
         if (b) candidates.push(b);
@@ -241,39 +241,53 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
   const schema = createCompactEvaluationSchema(z);
   const userPrompt = buildStructuredPrompt({ prompt, essayText, taskType, task1PromptId, base });
 
-  for (const target of candidates) {
+  const invokeModel = async (target) => {
     try {
-      let output = null;
-      try {
-        const res = await generateText({
+      const res = await generateText({
+        model: target.modelInstance,
+        output: Output.object({ schema }),
+        system: AI_ANALYSIS_SYSTEM_PROMPT,
+        prompt: userPrompt,
+        temperature: 0.65,
+        maxRetries: 0,
+        timeout: 22000,
+        providerOptions: buildFastProviderOptions(target.provider, target.modelId)
+      });
+      return res.output;
+    } catch (structErr) {
+      // Fallback once to JSON-prompted plain text if a provider rejects structured schema constraints
+      if (/(schema|constraint|states|json|parse|object)/i.test(String(structErr?.message || ''))) {
+        const textRes = await generateText({
           model: target.modelInstance,
-          output: Output.object({ schema }),
-          system: AI_ANALYSIS_SYSTEM_PROMPT,
-          prompt: userPrompt,
-          temperature: 0.65,
-          maxRetries: 0,
-          timeout: 26000,
-          providerOptions: buildFastProviderOptions(target.provider, target.modelId)
-        });
-        output = res.output;
-      } catch (structErr) {
-        // Fallback once to JSON-prompted plain text if a provider rejects structured schema constraints
-        if (/(schema|constraint|states|json|parse|object)/i.test(String(structErr?.message || ''))) {
-          const textRes = await generateText({
-            model: target.modelInstance,
-            system: `${AI_ANALYSIS_SYSTEM_PROMPT}
+          system: `${AI_ANALYSIS_SYSTEM_PROMPT}
 
 QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải thích ngoài JSON) theo cấu trúc:
 {"scores":{"taskAchievement":6.5,"coherenceCohesion":6.5,"lexicalResource":6.0,"grammaticalRange":6.5},"executiveSummary":{"overviewNarrative":"...","strengths":["..."],"weaknesses":["..."],"improvements":[{"relatedTo":"...","action":"..."}]},"annotations":[{"sentenceText":"...","spanText":"...","criterion":"grammar","severity":"slip","categoryLabel":"...","reason":"...","suggestion":"...","fixedSentence":"..."}],"criteria":{"task":{"summary":"...","deepAnalysis":[{"aspect":"...","status":"...","tone":"warning","location":"Đoạn 1","quote":"...","highlight":"...","note":"...","analysis":"...","whyOrAction":"..."}]},"cohesion":{"summary":"...","deepAnalysis":[...]},"lexical":{"summary":"...","deepAnalysis":[...],"wordUpgrades":[{"original":"...","location":"Đoạn 1","sentence":"...","upgrade":"...","bandImpact":"...","whyUse":"...","rewrittenSentence":"..."}]},"grammar":{"summary":"...","deepAnalysis":[...]}}}`,
-            prompt: userPrompt,
-            temperature: 0.65,
-            maxRetries: 0,
-            timeout: 26000,
-            providerOptions: buildFastProviderOptions(target.provider, target.modelId)
-          });
-          output = parseJsonFromModelText(textRes.text);
+          prompt: userPrompt,
+          temperature: 0.65,
+          maxRetries: 0,
+          timeout: 22000,
+          providerOptions: buildFastProviderOptions(target.provider, target.modelId)
+        });
+        return parseJsonFromModelText(textRes.text);
+      }
+      throw structErr;
+    }
+  };
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const target = candidates[idx];
+    try {
+      let output = null;
+      try {
+        output = await invokeModel(target);
+      } catch (firstErr) {
+        const msg = String(firstErr?.message || '');
+        if (idx === 0 && /(high demand|overloaded|unavailable|503)/i.test(msg)) {
+          await new Promise((r) => setTimeout(r, 750));
+          output = await invokeModel(target);
         } else {
-          throw structErr;
+          throw firstErr;
         }
       }
 
