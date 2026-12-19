@@ -1514,7 +1514,12 @@ function renderOverviewSummary(ev) {
        </div>`
     : '';
 
+  const narrativeHtml = exec.overviewNarrative
+    ? `<p class="exec-narrative">${escapeHtml(exec.overviewNarrative)}</p>`
+    : '';
+
   els.overviewSummaryBody.innerHTML = `
+    ${narrativeHtml}
     <div class="exec-grid">
       <div class="exec-col">
         <h4>Điểm mạnh (${exec.strengths.length}/2)</h4>
@@ -2042,6 +2047,14 @@ async function runEvaluate(saveHistory = true) {
 
   els.loadingToast.classList.remove('hidden');
   try {
+    let savedConn = null;
+    try {
+      const rawConn = localStorage.getItem('ielts_examiner_ai_conn_v1');
+      if (rawConn) savedConn = JSON.parse(rawConn);
+    } catch {
+      savedConn = null;
+    }
+
     let data = null;
     try {
       const res = await fetch('/api/evaluate', {
@@ -2053,6 +2066,7 @@ async function runEvaluate(saveHistory = true) {
           taskType: state.taskType,
           task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
           task1SubType: state.currentTask1SubType,
+          connection: savedConn,
           saveHistory
         })
       });

@@ -249,7 +249,9 @@ test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official ro
   assert.ok(EXAMINER_SYSTEM_PROMPT.includes('PhD Academic Writing Style'));
   assert.ok(EVALUATION_JSON_SCHEMA.required.includes('refinedVersion'));
 
-  const parsed = parseJsonFromModelText('```json\n{"scores":{"taskAchievement":4.0,"coherenceCohesion":7.5,"lexicalResource":7.5,"grammaticalRange":7.5}}\n```');
+  const parsed = parseJsonFromModelText(
+    '```json\n{"scores":{"taskAchievement":4.0,"coherenceCohesion":7.5,"lexicalResource":7.5,"grammaticalRange":7.5},"executiveSummary":{"overviewNarrative":"Bài luận này triển khai mạch lạc nhưng lập trường ở mở bài chưa bám trực diện hai vế đề bài."}}\n```'
+  );
   const merged = mergeApiEvaluation({
     apiJson: parsed,
     prompt: SAMPLE_ESSAYS[2].prompt,
@@ -258,6 +260,18 @@ test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official ro
   });
   assert.equal(merged.scores.ceilingCapApplied, true);
   assert.equal(merged.scores.overall, 5.0);
+  assert.ok(merged.executiveSummary.overviewNarrative.includes('lập trường ở mở bài'));
+
+  // Distinct essays must produce distinct essay-specific overviewNarrative even in local mode
+  const evA = evaluateEssay({ prompt: SAMPLE_ESSAYS[1].prompt, essayText: SAMPLE_ESSAYS[1].essayText, taskType: 'task2' });
+  const evB = evaluateEssay({ prompt: SAMPLE_ESSAYS[2].prompt, essayText: SAMPLE_ESSAYS[2].essayText, taskType: 'task2' });
+  assert.ok(evA.executiveSummary.overviewNarrative && evB.executiveSummary.overviewNarrative);
+  assert.notEqual(evA.executiveSummary.overviewNarrative, evB.executiveSummary.overviewNarrative);
+
+  // Verify aiEvaluator exports cleanly
+  const aiEval = require('../aiEvaluator');
+  assert.equal(typeof aiEval.evaluateWithAi, 'function');
+  assert.ok(aiEval.AI_ANALYSIS_SYSTEM_PROMPT.includes('CHỐNG RẬP KHUÔN'));
 });
 
 test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export modal, and /api/export/docx', async () => {

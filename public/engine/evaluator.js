@@ -3620,6 +3620,28 @@ function evaluateEssay({ prompt = '', essayText = '', taskType = 'task2', task1P
 
   const refinedVersion = buildRefinedVersion(paragraphs, annotations, allPhdUpgrades);
 
+  // Build an essay-specific local overview narrative grounded in this essay's actual content & profile
+  const critList = [
+    { name: taskType === 'task1' ? 'Task Achievement' : 'Task Response', score: criterionScores.taskAchievement },
+    { name: 'Coherence & Cohesion', score: criterionScores.coherenceCohesion },
+    { name: 'Lexical Resource', score: criterionScores.lexicalResource },
+    { name: 'Grammatical Range & Accuracy', score: criterionScores.grammaticalRange }
+  ].sort((a, b) => b.score - a.score);
+  const topCrit = critList[0];
+  const lowCrit = critList[critList.length - 1];
+  const firstSentencePreview = allSentences[0]?.text
+    ? allSentences[0].text.slice(0, 88).trim() + (allSentences[0].text.length > 88 ? '...' : '')
+    : '';
+  const sampleLexis = strongLexis.slice(0, 2).map((x) => `"${x.phrase}"`).join(', ');
+  const overviewNarrative = [
+    taskType === 'task1'
+      ? `Bài viết Task 1 (${effectiveWordCount} từ hợp lệ, ${paragraphs.length} đoạn) khởi đầu bằng “${firstSentencePreview}”, đạt điểm nổi bật nhất ở ${topCrit.name} (${topCrit.score.toFixed(1)}) nhưng đang bị giữ nhịp bởi ${lowCrit.name} (${lowCrit.score.toFixed(1)}).`
+      : `Bài luận Task 2 (${effectiveWordCount} từ hợp lệ, ${paragraphs.length} đoạn) mở đầu theo hướng “${firstSentencePreview}”, thể hiện tốt nhất ở ${topCrit.name} (${topCrit.score.toFixed(1)}) trong khi ${lowCrit.name} (${lowCrit.score.toFixed(1)}) là nút thắt chính.`,
+    sampleLexis
+      ? `Bài đã sử dụng được một số diễn đạt học thuật tự nhiên như ${sampleLexis}; để bứt phá lên band cao hơn cần xử lý trực tiếp ${weaknesses[0] ? weaknesses[0].toLowerCase() : 'độ sắc nét của collocation và cấu trúc câu'}.`
+      : `Ưu tiên cải thiện trực tiếp cho bài này là ${weaknesses[0] ? weaknesses[0].toLowerCase() : 'tăng mật độ collocation học thuật tự nhiên và độ đa dạng cấu trúc câu'}.`
+  ].join(' ');
+
   // Include schemaVersion so client always verifies fresh server payload
   return {
     schemaVersion: 4,
@@ -3651,6 +3673,7 @@ function evaluateEssay({ prompt = '', essayText = '', taskType = 'task2', task1P
       ceilingCapReason: overallResult.ceilingCapReason
     },
     executiveSummary: {
+      overviewNarrative,
       strengths: strengths.slice(0, 2),
       weaknesses: weaknesses.slice(0, 3),
       improvements: improvements.slice(0, 4),
@@ -3796,7 +3819,22 @@ function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptI
     }
   }
 
-  const finalAnnotations = mappedAnnotations.length ? mappedAnnotations : base.annotations;
+  // Preserve critical deterministic annotations (Task 1 wrong figures, prompt copying) alongside AI-detected issues
+  const mergedAnns = [...mappedAnnotations];
+  const seenSpanKey = new Set(mappedAnnotations.map((a) => `${a.sentenceId}::${a.spanText.toLowerCase()}`));
+  for (const baseAnn of base.annotations || []) {
+    const k = `${baseAnn.sentenceId}::${String(baseAnn.spanText || '').toLowerCase()}`;
+    const isCritical =
+      baseAnn.severity === 'systemic' ||
+      String(baseAnn.categoryLabel || '').includes('Sai số liệu') ||
+      String(baseAnn.categoryLabel || '').includes('Chép nguyên văn');
+    if ((mappedAnnotations.length === 0 || isCritical) && !seenSpanKey.has(k)) {
+      seenSpanKey.add(k);
+      mergedAnns.push({ ...baseAnn, id: `ann_${idx++}` });
+    }
+  }
+  const finalAnnotations = mergedAnns.length ? mergedAnns : base.annotations;
+
   const apiWordUpgrades =
     Array.isArray(apiJson.criteria?.lexical?.wordUpgrades) && apiJson.criteria.lexical.wordUpgrades.length
       ? apiJson.criteria.lexical.wordUpgrades
@@ -3810,6 +3848,7 @@ function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptI
     ...baseCrit,
     ...(apiCrit || {}),
     score,
+    descriptorBand: bandDescriptorLabel(score),
     deepAnalysis:
       Array.isArray(apiCrit?.deepAnalysis) && apiCrit.deepAnalysis.length
         ? apiCrit.deepAnalysis
@@ -3837,6 +3876,10 @@ function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptI
       ceilingCapReason: rawScores.ceilingCapReason || overallRes.ceilingCapReason
     },
     executiveSummary: {
+      overviewNarrative:
+        typeof exec.overviewNarrative === 'string' && exec.overviewNarrative.trim().length > 20
+          ? exec.overviewNarrative.trim()
+          : base.executiveSummary.overviewNarrative || '',
       strengths: Array.isArray(exec.strengths) ? exec.strengths.slice(0, 2) : base.executiveSummary.strengths,
       weaknesses: Array.isArray(exec.weaknesses) ? exec.weaknesses.slice(0, 3) : base.executiveSummary.weaknesses,
       improvements: Array.isArray(exec.improvements) && exec.improvements.length

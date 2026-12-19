@@ -26,6 +26,7 @@ function getEvaluator() {
 const { TASK1_TYPES, TASK2_PROMPTS, getTask1Prompts } = require(PROMPT_BANK_ENGINE_PATH);
 const { buildEssayDocx } = require('./docxBuilder');
 const { getAgentCatalogPayload, runAgentStream, testAiConnection } = require('./agentEngine');
+const { evaluateWithAi } = require('./aiEvaluator');
 
 const PORT = Number(process.env.PORT) || 3050;
 const HOST = '127.0.0.1';
@@ -96,59 +97,6 @@ function readBody(req) {
   });
 }
 
-function extractApiReplyText(data) {
-  if (typeof data?.output_text === 'string' && data.output_text.trim()) {
-    return data.output_text;
-  }
-  const steps = Array.isArray(data?.steps) ? data.steps : [];
-  const texts = [];
-  for (const step of steps) {
-    if (step?.type === 'model_output' && Array.isArray(step.content)) {
-      for (const item of step.content) {
-        if (item?.type === 'text' && typeof item.text === 'string') {
-          texts.push(item.text);
-        }
-      }
-    }
-  }
-  return texts.join('\n').trim();
-}
-
-async function evaluateWithOptionalGeminiApi({ prompt, essayText, taskType, task1PromptId, task1SubType }) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) return null;
-  const evMod = getEvaluator();
-
-  const response = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-      'Api-Revision': '2026-05-20'
-    },
-    body: JSON.stringify({
-      model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
-      system_instruction: evMod.EXAMINER_SYSTEM_PROMPT,
-      input: evMod.buildExaminerUserPrompt({ prompt, essayText, taskType, task1PromptId })
-    })
-  });
-
-  if (!response.ok) return null;
-  const data = await response.json().catch(() => ({}));
-  const replyText = extractApiReplyText(data);
-  if (!replyText) return null;
-
-  const parsedJson = evMod.parseJsonFromModelText(replyText);
-  return evMod.mergeApiEvaluation({
-    apiJson: parsedJson,
-    prompt,
-    essayText,
-    taskType,
-    task1PromptId,
-    task1SubType
-  });
-}
-
 function serveStatic(reqPath, res) {
   const safePath = reqPath === '/' ? '/index.html' : reqPath;
   const fullPath = path.normalize(path.join(PUBLIC_DIR, safePath));
@@ -208,18 +156,15 @@ function createAppServer() {
 
         let evaluation = null;
         try {
-          evaluation = await evaluateWithOptionalGeminiApi({
+          evaluation = await evaluateWithAi({
             prompt,
             essayText,
             taskType,
             task1PromptId,
-            task1SubType
+            task1SubType,
+            connection: body.connection || null
           });
         } catch {
-          evaluation = null;
-        }
-
-        if (!evaluation) {
           evaluation = getEvaluator().evaluateEssay({
             prompt,
             essayText,

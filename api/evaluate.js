@@ -1,10 +1,4 @@
-const {
-  EXAMINER_SYSTEM_PROMPT,
-  evaluateEssay,
-  buildExaminerUserPrompt,
-  parseJsonFromModelText,
-  mergeApiEvaluation
-} = require('../public/engine/evaluator');
+const { evaluateWithAi } = require('../aiEvaluator');
 
 function readJsonBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
@@ -37,58 +31,6 @@ function readJsonBody(req) {
   });
 }
 
-function extractApiReplyText(data) {
-  if (typeof data?.output_text === 'string' && data.output_text.trim()) {
-    return data.output_text;
-  }
-  const steps = Array.isArray(data?.steps) ? data.steps : [];
-  const texts = [];
-  for (const step of steps) {
-    if (step?.type === 'model_output' && Array.isArray(step.content)) {
-      for (const item of step.content) {
-        if (item?.type === 'text' && typeof item.text === 'string') {
-          texts.push(item.text);
-        }
-      }
-    }
-  }
-  return texts.join('\n').trim();
-}
-
-async function evaluateWithOptionalGeminiApi({ prompt, essayText, taskType, task1PromptId, task1SubType }) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) return null;
-
-  const response = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-      'Api-Revision': '2026-05-20'
-    },
-    body: JSON.stringify({
-      model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
-      system_instruction: EXAMINER_SYSTEM_PROMPT,
-      input: buildExaminerUserPrompt({ prompt, essayText, taskType, task1PromptId })
-    })
-  });
-
-  if (!response.ok) return null;
-  const data = await response.json().catch(() => ({}));
-  const replyText = extractApiReplyText(data);
-  if (!replyText) return null;
-
-  const parsedJson = parseJsonFromModelText(replyText);
-  return mergeApiEvaluation({
-    apiJson: parsedJson,
-    prompt,
-    essayText,
-    taskType,
-    task1PromptId,
-    task1SubType
-  });
-}
-
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
     res.statusCode = 405;
@@ -112,29 +54,14 @@ module.exports = async (req, res) => {
       return;
     }
 
-    let evaluation = null;
-    try {
-      evaluation = await evaluateWithOptionalGeminiApi({
-        prompt,
-        essayText,
-        taskType,
-        task1PromptId,
-        task1SubType
-      });
-    } catch (apiErr) {
-      console.error('[api/evaluate] optional Gemini API fallback:', apiErr.message);
-      evaluation = null;
-    }
-
-    if (!evaluation) {
-      evaluation = evaluateEssay({
-        prompt,
-        essayText,
-        taskType,
-        task1PromptId,
-        task1SubType
-      });
-    }
+    const evaluation = await evaluateWithAi({
+      prompt,
+      essayText,
+      taskType,
+      task1PromptId,
+      task1SubType,
+      connection: body.connection || null
+    });
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
