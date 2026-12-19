@@ -271,7 +271,7 @@ test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official ro
   // Verify aiEvaluator exports cleanly
   const aiEval = require('../aiEvaluator');
   assert.equal(typeof aiEval.evaluateWithAi, 'function');
-  assert.ok(aiEval.AI_ANALYSIS_SYSTEM_PROMPT.includes('CHỐNG RẬP KHUÔN'));
+  assert.ok(aiEval.AI_ANALYSIS_SYSTEM_PROMPT.includes('KHÔNG LẶP VĂN MẪU'));
 });
 
 test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export modal, and /api/export/docx', async () => {

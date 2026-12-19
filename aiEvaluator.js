@@ -1,5 +1,6 @@
 const {
   evaluateEssay,
+  parseJsonFromModelText,
   mergeApiEvaluation
 } = require('./public/engine/evaluator');
 const { findTask1PromptByIdOrText } = require('./public/engine/promptBank');
@@ -10,28 +11,23 @@ const {
   sanitizeConnection
 } = require('./agentEngine');
 
-const AI_ANALYSIS_SYSTEM_PROMPT = `Bạn là Giám khảo IELTS Writing Học thuật (Academic Module) cấp cao, chấm thi cực kỳ khách quan, nghiêm khắc trên toàn bộ thang Band 0.0–9.0 theo IELTS Public Band Descriptors.
+const AI_ANALYSIS_SYSTEM_PROMPT = `Bạn là Giám khảo IELTS Writing Học thuật (Academic Module) cấp cao, chấm thi khách quan và nghiêm khắc theo thang Band 0.0–9.0 của IELTS Public Band Descriptors.
 
-NGUYÊN TẮC TỐI THƯỢNG — CHỐNG RẬP KHUÔN, MỖI BÀI MỘT PHÂN TÍCH RIÊNG BIỆT:
-1. TUYỆT ĐỐI CẤM dùng câu nhận xét chung chung, văn mẫu lặp lại giữa các bài (như "Đánh giá mức độ trả lời trọn vẹn câu hỏi...", "Lập trường nhất quán, trả lời đầy đủ các vế...", "Cần phát triển thêm lập luận...").
-2. MỌI câu nhận xét (overviewNarrative, strengths, weaknesses, improvements, summary của 4 tiêu chí, và từng mục deepAnalysis) PHẢI phản ánh đích danh:
-   - Chủ đề cụ thể, góc nhìn/lập luận riêng hoặc xu hướng số liệu cụ thể của BÀI VIẾT NÀY.
-   - Trích dẫn trực tiếp nguyên văn cụm từ / câu tiếng Anh (verbatim) nằm trong chính bài viết của thí sinh để làm bằng chứng.
-   - Đánh giá đa dạng sắc thái: chỉ ra đúng điểm hay thật sự của bài này (nếu có) và đúng nút thắt đặc trưng đang giữ bài này ở mức band hiện tại.
-3. KHÔNG bơm điểm lịch sự lên 6.5–7.0. Phải tôn trọng các giới hạn cứng từ báo cáo kỹ thuật nền (số từ hợp lệ dưới chuẩn 150/250, sao chép nguyên văn đề, thiếu Overview ở Task 1, sai số liệu Task 1).
-4. Ngôn ngữ: Giải thích và phân tích bằng tiếng Việt sắc bén, tự nhiên, giàu chuyên môn khảo thí (không dùng emoji); mọi trích dẫn, ví dụ sửa và nâng cấp giữ nguyên tiếng Anh học thuật chuẩn xác.
-5. Yêu cầu bắt buộc cho từng trường:
-   - executiveSummary.overviewNarrative: Đoạn tổng quan 2–3 câu sắc nét, mang tính cá nhân hóa cao cho riêng bài viết này (nêu rõ bài này tiếp cận đề như thế nào, điểm nổi bật thực sự nằm ở đâu, và rào cản lớn nhất ngăn bài lên band cao hơn).
-   - executiveSummary.strengths (0–2 mục) & weaknesses (1–3 mục): Ngắn gọn, đích danh, gắn bằng chứng thực tế trong bài.
-   - executiveSummary.improvements (1–4 mục): Mỗi mục gồm relatedTo và action cụ thể, gắn chặt với từng điểm yếu đã nêu kèm ví dụ cải thiện ngay trên chính ý tưởng của bài này.
-   - criteria.{task, cohesion, lexical, grammar}.summary: 2–3 câu nhận xét chuyên sâu dành riêng cho bài viết này (không liệt kê máy móc các chỉ số đếm từ vốn đã hiện trong ô số liệu).
-   - criteria.{task, cohesion, lexical, grammar}.deepAnalysis (đúng 3 mục mỗi tiêu chí):
-     * aspect: Tên khía cạnh cụ thể phát hiện trong bài này (đa dạng cách đặt tên theo nội dung bài).
-     * evidence: Trích nguyên văn 1 câu hoặc mệnh đề tiếng Anh có thật trong bài viết kèm vị trí (ví dụ: "Đoạn 2, câu 1") và highlight là cụm từ then chốt nằm nguyên văn trong quote.
-     * analysis: Phân tích trực tiếp bằng chứng đó tác động thế nào tới thang Band Descriptors.
-     * whyOrAction: Hướng nâng cấp cụ thể áp dụng ngay cho câu/đoạn đó.
-   - criteria.lexical.wordUpgrades (4–6 mục): Chọn các từ/cụm từ CÓ THẬT NGUYÊN VĂN trong bài viết (original phải khớp chính xác từng ký tự với một cụm trong sentence, và sentence phải nằm trong bài viết). Giải thích rõ whyUse (vì sao nên dùng từ thay thế này về mặt sắc thái nghĩa, collocation tự nhiên và văn phong học thuật IELTS/PhD) và cung cấp rewrittenSentence.
-   - annotations (0–8 mục quan trọng nhất): spanText PHẢI là chuỗi con xuất hiện nguyên văn trong bài viết.`;
+NGUYÊN TẮC TỐI THƯỢNG — PHÂN TÍCH ĐỘC BẢN THEO TỪNG BÀI, KHÔNG LẶP VĂN MẪU:
+1. CẤM TUYỆT ĐỐI viết nhận xét chung chung hoặc mẫu câu lặp lại giữa các bài (như "Đánh giá mức độ trả lời trọn vẹn câu hỏi...", "Lập trường nhất quán, trả lời đầy đủ...", "Cần phát triển thêm lập luận...").
+2. MỌI nhận xét (overviewNarrative, strengths, weaknesses, improvements, summary của 4 tiêu chí, và deepAnalysis) PHẢI viết mới hoàn toàn cho riêng bài viết này:
+   - Nêu đích danh chủ đề, luận điểm/ý tưởng riêng hoặc xu hướng số liệu cụ thể của BÀI NÀY.
+   - Trích dẫn nguyên văn (verbatim) cụm từ/câu tiếng Anh có thật trong bài viết làm bằng chứng.
+   - Không bơm điểm lịch sự vào 6.5–7.0; tôn trọng giới hạn cứng nếu bài dưới chuẩn số từ (150/250), chép đề, thiếu Overview hay sai số liệu Task 1.
+3. Ngôn ngữ: Giải thích tiếng Việt tự nhiên, sắc bén, giàu chuyên môn khảo thí (không dùng emoji); mọi trích dẫn, gợi ý sửa và từ vựng nâng cấp giữ nguyên tiếng Anh học thuật chuẩn xác.
+4. Yêu cầu số lượng gọn, đúng trọng tâm:
+   - overviewNarrative: 2–3 câu tổng quan độc bản về chính bài viết này (cách tiếp cận đề, điểm nổi bật thực sự và nút thắt lớn nhất).
+   - strengths: tối đa 2 điểm mạnh thực sự gắn bằng chứng trong bài.
+   - weaknesses: 1–3 điểm yếu cụ thể đang kéo tụt band của bài này.
+   - improvements: 1–3 hành động cải thiện cụ thể gắn trực tiếp với từng điểm yếu kèm ví dụ tiếng Anh nâng cấp ngay từ bài này.
+   - Mỗi tiêu chí (task, cohesion, lexical, grammar): summary 2–3 câu riêng cho bài này + đúng 3 mục deepAnalysis (trích quote nguyên văn từ bài viết).
+   - lexical.wordUpgrades: 4–5 từ/cụm có thật NGUYÊN VĂN trong bài cần nâng cấp kèm lý do học thuật chi tiết (whyUse) và câu viết lại.
+   - annotations: 0–6 lỗi tiêu biểu nhất có spanText nằm nguyên văn trong bài.`;
 
 function buildStructuredPrompt({ prompt, essayText, taskType, task1PromptId, base }) {
   const taskLabel = taskType === 'task1' ? 'IELTS Academic Writing Task 1' : 'IELTS Academic Writing Task 2';
@@ -42,133 +38,138 @@ function buildStructuredPrompt({ prompt, essayText, taskType, task1PromptId, bas
     .join('\n\n');
 
   const signals = [
-    `- Số từ tổng: ${base.meta.wordCount} từ | Số từ hợp lệ sau trừ chép đề: ${base.meta.effectiveWordCount}/${base.meta.minWords} từ`,
-    `- Số đoạn: ${base.meta.paragraphCount} | Số câu: ${base.meta.sentenceCount}`,
-    base.meta.copiedWordCount > 0 ? `- Phát hiện chép nguyên văn đề bài: ${base.meta.copiedWordCount} từ` : '',
+    `- Số từ tổng: ${base.meta.wordCount} | Hợp lệ sau trừ chép đề: ${base.meta.effectiveWordCount}/${base.meta.minWords}`,
+    `- Cấu trúc: ${base.meta.paragraphCount} đoạn, ${base.meta.sentenceCount} câu`,
+    base.meta.copiedWordCount > 0 ? `- Sao chép nguyên văn đề: ${base.meta.copiedWordCount} từ` : '',
     base.executiveSummary.hardPenalties.length
-      ? `- Cảnh báo phạt cứng kỹ thuật: ${base.executiveSummary.hardPenalties.join(' ; ')}`
+      ? `- Phạt cứng kỹ thuật: ${base.executiveSummary.hardPenalties.join(' ; ')}`
       : '- Không có phạt cứng độ dài/chép đề.',
     task1Meta?.groundTruth?.factsSummary
-      ? `- DỮ LIỆU GỐC TASK 1 (bắt buộc đối chiếu chính xác): ${task1Meta.groundTruth.factsSummary}`
+      ? `- DỮ LIỆU GỐC TASK 1 (đối chiếu chính xác): ${task1Meta.groundTruth.factsSummary}`
       : '',
-    `- Tham chiếu điểm kỹ thuật ban đầu (chỉ để chống bơm điểm, bạn hãy chấm chính xác theo chất lượng lập luận & ngôn ngữ thực tế): TA/TR=${base.scores.taskAchievement}, CC=${base.scores.coherenceCohesion}, LR=${base.scores.lexicalResource}, GRA=${base.scores.grammaticalRange}`
+    `- Điểm kỹ thuật tham chiếu (chống bơm điểm): TA/TR=${base.scores.taskAchievement}, CC=${base.scores.coherenceCohesion}, LR=${base.scores.lexicalResource}, GRA=${base.scores.grammaticalRange}`
   ]
     .filter(Boolean)
     .join('\n');
 
-  return `Hãy chấm và viết bộ phân tích chuyên sâu ĐỘC BẢN, KHÔNG RẬP KHUÔN cho bài thi ${taskLabel} dưới đây.
+  return `Hãy chấm điểm và viết nhận xét phân tích ĐỘC BẢN (không trùng lặp với bất kỳ bài nào khác) cho bài ${taskLabel} sau.
 
 ĐỀ BÀI:
-${prompt || '(Thí sinh không nhập đề bài cụ thể — hãy đánh giá dựa trên chủ đề tự suy ra từ bài viết)'}
+${prompt || '(Không nhập đề — đánh giá theo chủ đề thực tế của bài)'}
 
-THÔNG SỐ KỸ THUẬT NỀN:
+THÔNG SỐ KỸ THUẬT:
 ${signals}
 
-BÀI VIẾT CỦA THÍ SINH (trích dẫn verbatim từ đúng nội dung này):
+BÀI VIẾT CỦA THÍ SINH:
 ${indexedParagraphs || essayText}`;
 }
 
-function createEvaluationZodSchema(z) {
-  const evidenceSchema = z.object({
-    location: z.string().describe('Vị trí trong bài, ví dụ: Mở bài, câu 2 hoặc Đoạn 2, câu 1'),
-    quote: z.string().describe('Trích dẫn nguyên văn câu hoặc mệnh đề tiếng Anh có thật trong bài viết'),
-    highlight: z.string().describe('Cụm từ then chốt nằm nguyên văn trong quote để bôi đậm/đánh dấu'),
-    note: z.string().describe('Ghi chú ngắn gọn về bằng chứng này')
-  });
-
-  const deepItemSchema = z.object({
-    aspect: z.string().describe('Tên khía cạnh phân tích cụ thể cho bài này'),
-    status: z.string().describe('Nhãn trạng thái ngắn gọn (3–6 từ), ví dụ: Lập trường rõ ràng, Thiếu chiều sâu giải thích'),
+/**
+ * Intentionally flat, unbounded Zod schema (NO .min()/.max() numeric or array bounds,
+ * NO nested array-of-arrays) so Gemini's finite-state structured output compiler stays
+ * tiny, fast, and never throws "too many states for serving".
+ */
+function createCompactEvaluationSchema(z) {
+  const deepItem = z.object({
+    aspect: z.string(),
+    status: z.string(),
     tone: z.enum(['success', 'warning', 'danger']),
-    evidence: z.array(evidenceSchema).min(1).max(2),
-    analysis: z.string().describe('Phân tích chuyên sâu gắn trực tiếp bằng chứng vừa trích với IELTS Band Descriptors'),
-    whyOrAction: z.string().describe('Hướng dẫn cải thiện cụ thể ngay trên câu/đoạn này')
+    location: z.string(),
+    quote: z.string(),
+    highlight: z.string(),
+    note: z.string(),
+    analysis: z.string(),
+    whyOrAction: z.string()
   });
 
-  const criterionSchema = z.object({
-    summary: z.string().describe('2–3 câu nhận xét tổng hợp sắc bén dành riêng cho bài viết này ở tiêu chí này'),
-    deepAnalysis: z.array(deepItemSchema).min(2).max(4)
+  const critObj = z.object({
+    summary: z.string(),
+    deepAnalysis: z.array(deepItem)
   });
 
-  const wordUpgradeSchema = z.object({
-    original: z.string().describe('Từ hoặc cụm từ tiếng Anh xuất hiện NGUYÊN VĂN trong bài viết'),
-    location: z.string().describe('Vị trí xuất hiện, ví dụ: Đoạn 2, câu 1'),
-    sentence: z.string().describe('Câu gốc nguyên văn trong bài chứa cụm original'),
-    upgrade: z.string().describe('Từ hoặc collocation học thuật nâng cấp tự nhiên, phù hợp văn phong IELTS/PhD'),
-    bandImpact: z.string().describe('Tác động lên tiêu chí, ví dụ: Nâng LR 6.5 → 7.5+'),
-    whyUse: z.string().describe('Giải thích chi tiết bằng tiếng Việt lý do nên dùng từ này (sắc thái nghĩa, collocation, register)'),
-    rewrittenSentence: z.string().describe('Câu gốc sau khi thay bằng cụm nâng cấp')
+  const upgradeItem = z.object({
+    original: z.string(),
+    location: z.string(),
+    sentence: z.string(),
+    upgrade: z.string(),
+    bandImpact: z.string(),
+    whyUse: z.string(),
+    rewrittenSentence: z.string()
   });
 
   return z.object({
     scores: z.object({
-      taskAchievement: z.number().min(0).max(9),
-      coherenceCohesion: z.number().min(0).max(9),
-      lexicalResource: z.number().min(0).max(9),
-      grammaticalRange: z.number().min(0).max(9)
+      taskAchievement: z.number(),
+      coherenceCohesion: z.number(),
+      lexicalResource: z.number(),
+      grammaticalRange: z.number()
     }),
     executiveSummary: z.object({
-      overviewNarrative: z
-        .string()
-        .describe('Đoạn tổng quan 2–3 câu độc bản nhận xét trực tiếp bài viết này: cách tiếp cận chủ đề, ưu điểm nổi bật và điểm nghẽn chính'),
-      strengths: z.array(z.string()).max(2),
-      weaknesses: z.array(z.string()).min(1).max(3),
-      improvements: z
-        .array(
-          z.object({
-            relatedTo: z.string().describe('Tên nhóm điểm yếu tương ứng'),
-            action: z.string().describe('Hành động cải thiện cụ thể kèm ví dụ trực tiếp từ bài viết này')
-          })
-        )
-        .min(1)
-        .max(4)
-    }),
-    annotations: z
-      .array(
+      overviewNarrative: z.string(),
+      strengths: z.array(z.string()),
+      weaknesses: z.array(z.string()),
+      improvements: z.array(
         z.object({
-          sentenceText: z.string(),
-          spanText: z.string().describe('Chuỗi con xuất hiện NGUYÊN VĂN trong bài viết'),
-          criterion: z.enum(['task', 'cohesion', 'lexical', 'grammar']),
-          severity: z.enum(['systemic', 'slip', 'style']),
-          categoryLabel: z.string(),
-          reason: z.string(),
-          suggestion: z.string(),
-          fixedSentence: z.string()
+          relatedTo: z.string(),
+          action: z.string()
         })
       )
-      .max(8),
+    }),
+    annotations: z.array(
+      z.object({
+        sentenceText: z.string(),
+        spanText: z.string(),
+        criterion: z.enum(['task', 'cohesion', 'lexical', 'grammar']),
+        severity: z.enum(['systemic', 'slip', 'style']),
+        categoryLabel: z.string(),
+        reason: z.string(),
+        suggestion: z.string(),
+        fixedSentence: z.string()
+      })
+    ),
     criteria: z.object({
-      task: criterionSchema,
-      cohesion: criterionSchema,
-      lexical: criterionSchema.extend({
-        wordUpgrades: z.array(wordUpgradeSchema).min(2).max(6)
+      task: critObj,
+      cohesion: critObj,
+      lexical: z.object({
+        summary: z.string(),
+        deepAnalysis: z.array(deepItem),
+        wordUpgrades: z.array(upgradeItem)
       }),
-      grammar: criterionSchema
+      grammar: critObj
     })
   });
 }
 
-function verifyQuotesAgainstEssay(deepItems, essayText, fallbackItems) {
-  if (!Array.isArray(deepItems) || !deepItems.length) return fallbackItems;
-  const lowerEssay = String(essayText || '').toLowerCase();
-  const cleaned = deepItems
+function hydrateDeepItems(rawItems, essayText, fallbackItems) {
+  if (!Array.isArray(rawItems) || !rawItems.length) return fallbackItems;
+  const mapped = rawItems
     .filter((item) => item && item.aspect && item.analysis)
+    .slice(0, 4)
     .map((item) => {
-      const validEvidence = (Array.isArray(item.evidence) ? item.evidence : []).filter((ev) => {
-        if (!ev || !ev.quote) return false;
-        const q = String(ev.quote).trim();
-        if (q.length < 4) return false;
-        // Accept exact match or normalized whitespace/quote match
-        const normQ = q.replace(/\s+/g, ' ').toLowerCase();
-        const normEssay = lowerEssay.replace(/\s+/g, ' ');
-        return normEssay.includes(normQ.slice(0, Math.min(normQ.length, 28)));
-      });
+      const nestedEv = Array.isArray(item.evidence) && item.evidence[0] ? item.evidence[0] : null;
+      const q = String(item.quote || nestedEv?.quote || '').trim();
+      const loc = String(item.location || nestedEv?.location || 'Trích từ bài viết').trim();
+      const hl = String(item.highlight || nestedEv?.highlight || '').trim();
+      const nt = String(item.note || nestedEv?.note || '').trim();
       return {
-        ...item,
-        evidence: validEvidence.length ? validEvidence : item.evidence?.slice(0, 1) || []
+        aspect: String(item.aspect).trim(),
+        status: String(item.status || '').trim(),
+        tone: ['success', 'warning', 'danger'].includes(item.tone) ? item.tone : 'warning',
+        evidence: q
+          ? [
+              {
+                location: loc,
+                quote: q,
+                highlight: hl,
+                note: nt
+              }
+            ]
+          : [],
+        analysis: String(item.analysis).trim(),
+        whyOrAction: String(item.whyOrAction || '').trim()
       };
     });
-  return cleaned.length >= 2 ? cleaned : fallbackItems;
+  return mapped.length >= 2 ? mapped : fallbackItems;
 }
 
 function verifyWordUpgradesAgainstEssay(aiUpgrades, essayText, fallbackUpgrades) {
@@ -196,7 +197,6 @@ function verifyWordUpgradesAgainstEssay(aiUpgrades, essayText, fallbackUpgrades)
       });
     }
   }
-  // Top up cleanly from deterministic essay-grounded upgrades if fewer than 3 verified
   for (const fb of fallbackUpgrades || []) {
     if (verified.length >= 5) break;
     const key = String(fb.original || '').toLowerCase();
@@ -208,13 +208,12 @@ function verifyWordUpgradesAgainstEssay(aiUpgrades, essayText, fallbackUpgrades)
 }
 
 /**
- * Evaluates an IELTS Writing submission using the configured live LLM (Gemini / Groq / Claude / OpenAI / Gateway)
+ * Evaluates an IELTS Writing submission using the live configured LLM (Gemini / Groq / Claude / OpenAI / Gateway)
  * anchored to deterministic metrics & Task 1 ground-truth facts, with instant seamless fallback to local engine.
  */
 async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '', task1SubType = '', connection = null }) {
   const base = evaluateEssay({ prompt, essayText, taskType, task1PromptId, task1SubType });
 
-  // Do not spend LLM calls on empty or gibberish text
   if (base.meta.wordCount < 15 || base.scores.overall <= 1.5) {
     return base;
   }
@@ -227,7 +226,7 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
 
   const candidates = [resolved];
   if (resolved.provider === 'google' && !conn.model) {
-    for (const backupId of ['gemini-3.5-flash', 'gemini-3.8-flash']) {
+    for (const backupId of ['gemini-3.5-flash']) {
       if (backupId !== resolved.modelId) {
         const b = await resolveLanguageModel({ ...conn, provider: 'google', model: backupId }, { model: DEFAULT_MODEL_ID });
         if (b) candidates.push(b);
@@ -239,26 +238,54 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
   const zodMod = await import('zod');
   const z = zodMod.z || zodMod.default;
   const { generateText, Output } = aiMod;
-  const schema = createEvaluationZodSchema(z);
+  const schema = createCompactEvaluationSchema(z);
   const userPrompt = buildStructuredPrompt({ prompt, essayText, taskType, task1PromptId, base });
 
   for (const target of candidates) {
     try {
-      const { output } = await generateText({
-        model: target.modelInstance,
-        output: Output.object({ schema }),
-        system: AI_ANALYSIS_SYSTEM_PROMPT,
-        prompt: userPrompt,
-        temperature: 0.55,
-        maxRetries: 0,
-        timeout: 22000,
-        providerOptions: buildFastProviderOptions(target.provider, target.modelId)
-      });
+      let output = null;
+      try {
+        const res = await generateText({
+          model: target.modelInstance,
+          output: Output.object({ schema }),
+          system: AI_ANALYSIS_SYSTEM_PROMPT,
+          prompt: userPrompt,
+          temperature: 0.65,
+          maxRetries: 0,
+          timeout: 26000,
+          providerOptions: buildFastProviderOptions(target.provider, target.modelId)
+        });
+        output = res.output;
+      } catch (structErr) {
+        // Fallback once to JSON-prompted plain text if a provider rejects structured schema constraints
+        if (/(schema|constraint|states|json|parse|object)/i.test(String(structErr?.message || ''))) {
+          const textRes = await generateText({
+            model: target.modelInstance,
+            system: `${AI_ANALYSIS_SYSTEM_PROMPT}
+
+QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải thích ngoài JSON) theo cấu trúc:
+{"scores":{"taskAchievement":6.5,"coherenceCohesion":6.5,"lexicalResource":6.0,"grammaticalRange":6.5},"executiveSummary":{"overviewNarrative":"...","strengths":["..."],"weaknesses":["..."],"improvements":[{"relatedTo":"...","action":"..."}]},"annotations":[{"sentenceText":"...","spanText":"...","criterion":"grammar","severity":"slip","categoryLabel":"...","reason":"...","suggestion":"...","fixedSentence":"..."}],"criteria":{"task":{"summary":"...","deepAnalysis":[{"aspect":"...","status":"...","tone":"warning","location":"Đoạn 1","quote":"...","highlight":"...","note":"...","analysis":"...","whyOrAction":"..."}]},"cohesion":{"summary":"...","deepAnalysis":[...]},"lexical":{"summary":"...","deepAnalysis":[...],"wordUpgrades":[{"original":"...","location":"Đoạn 1","sentence":"...","upgrade":"...","bandImpact":"...","whyUse":"...","rewrittenSentence":"..."}]},"grammar":{"summary":"...","deepAnalysis":[...]}}}`,
+            prompt: userPrompt,
+            temperature: 0.65,
+            maxRetries: 0,
+            timeout: 26000,
+            providerOptions: buildFastProviderOptions(target.provider, target.modelId)
+          });
+          output = parseJsonFromModelText(textRes.text);
+        } else {
+          throw structErr;
+        }
+      }
 
       if (!output || typeof output !== 'object') continue;
 
-      // Guardrail: enforce hard-penalty ceilings from deterministic engine so AI never inflates under-length/fabricated essays
-      const safeScores = { ...output.scores };
+      // Guardrail: enforce hard-penalty ceilings so AI never inflates under-length or fabricated-figure essays
+      const safeScores = {
+        taskAchievement: Number(output.scores?.taskAchievement ?? base.scores.taskAchievement),
+        coherenceCohesion: Number(output.scores?.coherenceCohesion ?? base.scores.coherenceCohesion),
+        lexicalResource: Number(output.scores?.lexicalResource ?? base.scores.lexicalResource),
+        grammaticalRange: Number(output.scores?.grammaticalRange ?? base.scores.grammaticalRange)
+      };
       if (base.meta.effectiveWordCount < base.meta.minWords) {
         safeScores.taskAchievement = Math.min(safeScores.taskAchievement, base.scores.taskAchievement + 0.5);
       }
@@ -266,31 +293,35 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
         safeScores.taskAchievement = Math.min(safeScores.taskAchievement, Math.max(base.scores.taskAchievement + 0.5, 5.0));
       }
 
+      const taskDeepHydrated = hydrateDeepItems(output.criteria?.task?.deepAnalysis, essayText, base.criteria.task.deepAnalysis);
+      const hasAiTaskDeep = taskDeepHydrated !== base.criteria.task.deepAnalysis;
+
       const verifiedApiJson = {
         ...output,
         scores: safeScores,
         criteria: {
           task: {
             summary: output.criteria?.task?.summary || base.criteria.task.summary,
-            deepAnalysis: verifyQuotesAgainstEssay(output.criteria?.task?.deepAnalysis, essayText, base.criteria.task.deepAnalysis)
+            deepAnalysis: taskDeepHydrated,
+            outline: hasAiTaskDeep ? [] : base.criteria.task.outline
           },
           cohesion: {
             summary: output.criteria?.cohesion?.summary || base.criteria.cohesion.summary,
-            deepAnalysis: verifyQuotesAgainstEssay(output.criteria?.cohesion?.deepAnalysis, essayText, base.criteria.cohesion.deepAnalysis)
+            deepAnalysis: hydrateDeepItems(output.criteria?.cohesion?.deepAnalysis, essayText, base.criteria.cohesion.deepAnalysis)
           },
           lexical: {
             summary: output.criteria?.lexical?.summary || base.criteria.lexical.summary,
-            deepAnalysis: verifyQuotesAgainstEssay(output.criteria?.lexical?.deepAnalysis, essayText, base.criteria.lexical.deepAnalysis),
+            deepAnalysis: hydrateDeepItems(output.criteria?.lexical?.deepAnalysis, essayText, base.criteria.lexical.deepAnalysis),
             wordUpgrades: verifyWordUpgradesAgainstEssay(output.criteria?.lexical?.wordUpgrades, essayText, base.criteria.lexical.wordUpgrades)
           },
           grammar: {
             summary: output.criteria?.grammar?.summary || base.criteria.grammar.summary,
-            deepAnalysis: verifyQuotesAgainstEssay(output.criteria?.grammar?.deepAnalysis, essayText, base.criteria.grammar.deepAnalysis)
+            deepAnalysis: hydrateDeepItems(output.criteria?.grammar?.deepAnalysis, essayText, base.criteria.grammar.deepAnalysis)
           }
         }
       };
 
-      const merged = mergeApiEvaluation({
+      return mergeApiEvaluation({
         apiJson: verifiedApiJson,
         prompt,
         essayText,
@@ -298,8 +329,6 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
         task1PromptId,
         task1SubType
       });
-
-      return merged;
     } catch (err) {
       console.error(`[aiEvaluator] ${target.provider}/${target.modelId} fallback:`, err?.message || err);
     }
