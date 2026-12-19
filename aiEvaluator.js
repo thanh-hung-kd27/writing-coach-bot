@@ -63,7 +63,7 @@ ${signals}
 BÀI VIẾT CỦA THÍ SINH:
 ${indexedParagraphs || essayText}
 
-YÊU CẦU NGÔN NGỮ BẮT BUỘC: Toàn bộ overviewNarrative, strengths, weaknesses, improvements, summary, aspect, status, note, analysis, whyOrAction, reason và whyUse PHẢI viết bằng TIẾNG VIỆT học thuật tự nhiên (không viết phần giải thích bằng tiếng Anh). Chỉ giữ nguyên TIẾNG ANH cho quote, spanText, highlight, original, upgrade, suggestion, sentence, rewrittenSentence và fixedSentence.`;
+YÊU CẦU NGÔN NGỮ BẮT BUỘC: Toàn bộ overviewNarrative, strengths, weaknesses, improvements, summary, aspect, status, note, analysis, whyOrAction, reason và whyUse PHẢI viết bằng TIẾNG VIỆT học thuật tự nhiên (không viết phần giải thích bằng tiếng Anh). Chỉ giữ nguyên TIẾNG ANH thuần túy cho quote, spanText, highlight, original, upgrade, suggestion, sentence, rewrittenSentence và fixedSentence. RIÊNG trường suggestion trong annotations PHẢI chỉ chứa cụm từ tiếng Anh thay thế trực tiếp cho spanText (ví dụ spanText="is" thì suggestion="are"), TUYỆT ĐỐI KHÔNG viết câu hướng dẫn tiếng Việt kiểu "Thay 'is' thành 'are'".`;
 }
 
 /**
@@ -222,18 +222,33 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
 
   const conn = sanitizeConnection(connection);
   const resolved = await resolveLanguageModel(conn, { model: DEFAULT_MODEL_ID });
-  if (!resolved) {
-    return base;
+  const serverFallback =
+    conn.provider !== 'auto' ? await resolveLanguageModel({ provider: 'auto' }, { model: DEFAULT_MODEL_ID }) : null;
+
+  const candidates = [];
+  const seenKey = new Set();
+  const addCandidate = (cand) => {
+    if (!cand) return;
+    const k = `${cand.provider}::${cand.modelId}`;
+    if (seenKey.has(k)) return;
+    seenKey.add(k);
+    candidates.push(cand);
+  };
+
+  addCandidate(resolved);
+  const googleConn = resolved?.provider === 'google' ? conn : serverFallback?.provider === 'google' ? { provider: 'auto' } : null;
+  if (googleConn && !conn.model) {
+    addCandidate(serverFallback);
+    for (const backupId of ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash']) {
+      const b = await resolveLanguageModel({ ...googleConn, provider: 'google', model: backupId }, { model: DEFAULT_MODEL_ID });
+      addCandidate(b);
+    }
+  } else {
+    addCandidate(serverFallback);
   }
 
-  const candidates = [resolved];
-  if (resolved.provider === 'google' && !conn.model) {
-    for (const backupId of ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash']) {
-      if (backupId !== resolved.modelId) {
-        const b = await resolveLanguageModel({ ...conn, provider: 'google', model: backupId }, { model: DEFAULT_MODEL_ID });
-        if (b) candidates.push(b);
-      }
-    }
+  if (!candidates.length) {
+    return base;
   }
 
   const aiMod = await import('ai');

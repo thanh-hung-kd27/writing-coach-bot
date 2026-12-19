@@ -3773,6 +3773,25 @@ function parseJsonFromModelText(text) {
   return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
 }
 
+function sanitizeEnglishSuggestion(rawSuggestion, fallbackSpan) {
+  const s = String(rawSuggestion || '').trim();
+  if (!s) return { suggestion: fallbackSpan, isInstruction: true };
+  const hasViChars = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s);
+  const looksInstructional = /^(thay|sửa|đổi|viết lại|bổ sung|xóa|cần|nên|replace|change|rewrite)\b/i.test(s);
+  if (!hasViChars && !looksInstructional) {
+    return { suggestion: s, isInstruction: false };
+  }
+  const arrowMatch = s.match(/(?:thành|to|->|→)\s*['"“‘]([^'"”’]+)['"”’]/i);
+  if (arrowMatch && arrowMatch[1] && !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(arrowMatch[1])) {
+    return { suggestion: arrowMatch[1].trim(), isInstruction: false };
+  }
+  const singleQuoted = s.match(/^[^'"“‘]*['"“‘]([^'"”’]+)['"”’]\.?$/);
+  if (singleQuoted && singleQuoted[1] && !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(singleQuoted[1])) {
+    return { suggestion: singleQuoted[1].trim(), isInstruction: false };
+  }
+  return { suggestion: s, isInstruction: true };
+}
+
 function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptId = '', task1SubType = '' }) {
   const base = evaluateEssay({ prompt, essayText, taskType, task1PromptId, task1SubType });
   if (!apiJson || typeof apiJson !== 'object') return base;
@@ -3803,6 +3822,7 @@ function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptI
         if (targetSent) break;
       }
       if (!targetSent) continue;
+      const cleanFix = sanitizeEnglishSuggestion(raw.suggestion, raw.spanText);
       mappedAnnotations.push({
         id: `ann_${idx++}`,
         sentenceId: targetSent.id,
@@ -3813,7 +3833,8 @@ function mergeApiEvaluation({ apiJson, prompt, essayText, taskType, task1PromptI
         categoryLabel: raw.categoryLabel || 'Nhận xét',
         spanText: raw.spanText,
         reason: raw.reason || '',
-        suggestion: raw.suggestion || raw.spanText,
+        suggestion: cleanFix.suggestion,
+        isInstruction: cleanFix.isInstruction,
         fixedSentence: raw.fixedSentence || targetSent.text
       });
     }

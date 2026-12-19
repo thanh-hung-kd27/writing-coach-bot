@@ -268,6 +268,48 @@ test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official ro
   assert.ok(evA.executiveSummary.overviewNarrative && evB.executiveSummary.overviewNarrative);
   assert.notEqual(evA.executiveSummary.overviewNarrative, evB.executiveSummary.overviewNarrative);
 
+  // Verify Vietnamese instructional suggestions are sanitized cleanly and never leak into English refinedVersion
+  const sanitizedMerge = mergeApiEvaluation({
+    apiJson: {
+      scores: { taskAchievement: 4.0, coherenceCohesion: 4.5, lexicalResource: 4.5, grammaticalRange: 4.0 },
+      annotations: [
+        {
+          sentenceText: 'Many students is lazy to go outside and do exercise.',
+          spanText: 'is',
+          criterion: 'grammar',
+          severity: 'systemic',
+          categoryLabel: 'Subject-Verb Agreement',
+          reason: 'Chủ ngữ số nhiều phải đi với động từ số nhiều.',
+          suggestion: "Thay 'is' thành 'are'.",
+          fixedSentence: 'Many students are lazy to go outside and do exercise.'
+        },
+        {
+          sentenceText: 'Many students is lazy to go outside and do exercise.',
+          spanText: 'lazy',
+          criterion: 'lexical',
+          severity: 'style',
+          categoryLabel: 'Register',
+          reason: 'Chưa học thuật.',
+          suggestion: 'Viết lại toàn câu trang trọng hơn',
+          fixedSentence: 'Many students are reluctant to engage in outdoor exercise.'
+        }
+      ]
+    },
+    prompt: 'Test',
+    essayText: 'Many students is lazy to go outside and do exercise.',
+    taskType: 'task2'
+  });
+  const firstAnn = sanitizedMerge.annotations.find((a) => a.spanText === 'is');
+  assert.equal(firstAnn.suggestion, 'are');
+  assert.equal(firstAnn.isInstruction, false);
+  const secondAnn = sanitizedMerge.annotations.find((a) => a.spanText === 'lazy');
+  assert.equal(secondAnn.isInstruction, true);
+  const refinedStr = sanitizedMerge.refinedVersion.paragraphs
+    .map((p) => p.segments.map((s) => s.text).join(''))
+    .join(' ');
+  assert.equal(refinedStr.includes('Thay '), false);
+  assert.equal(refinedStr.includes('Viết lại'), false);
+
   // Verify aiEvaluator exports cleanly
   const aiEval = require('../aiEvaluator');
   assert.equal(typeof aiEval.evaluateWithAi, 'function');
