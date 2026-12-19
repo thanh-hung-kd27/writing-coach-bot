@@ -310,10 +310,19 @@ test('API System Prompt, JSON schema, and mergeApiEvaluation enforce official ro
   assert.equal(refinedStr.includes('Thay '), false);
   assert.equal(refinedStr.includes('Viết lại'), false);
 
-  // Verify aiEvaluator exports cleanly
+  // Verify aiEvaluator deterministic cache keys & tight score calibration
   const aiEval = require('../aiEvaluator');
   assert.equal(typeof aiEval.evaluateWithAi, 'function');
   assert.ok(aiEval.AI_ANALYSIS_SYSTEM_PROMPT.includes('KHÔNG LẶP VĂN MẪU'));
+  const key1 = aiEval.buildEvaluationCacheKey({ prompt: 'Prompt A', essayText: 'Hello world\r\nParagraph 2', taskType: 'task2' });
+  const key2 = aiEval.buildEvaluationCacheKey({ prompt: '  Prompt A ', essayText: 'Hello world\nParagraph 2  ', taskType: 'task2' });
+  const key3 = aiEval.buildEvaluationCacheKey({ prompt: 'Prompt A', essayText: 'Hello world edited\nParagraph 2', taskType: 'task2' });
+  assert.equal(key1, key2, 'Identical essays with whitespace/CRLF differences must produce identical cache keys');
+  assert.notEqual(key1, key3, 'Edited essay must produce a distinct cache key');
+  // Calibration keeps repeated runs stable (prevents wild upward jumps while permitting off-topic downward deductions)
+  assert.equal(aiEval.calibrateCriterionScore(8.5, 6.5), 7.0);
+  assert.equal(aiEval.calibrateCriterionScore(4.5, 6.5, { allowDeepDownward: true }), 4.5);
+  assert.equal(aiEval.calibrateCriterionScore(4.5, 6.5, { allowDeepDownward: false }), 6.0);
 });
 
 test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export modal, and /api/export/docx', async () => {
@@ -333,20 +342,25 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.ok(html.includes('id="annotatedContainer" class="paper-surface hidden"'));
     assert.equal(htmlRes.headers.get('cache-control'), 'no-store');
 
-    // Unified "Chi tiết" tab + "AI Agent" tab present
+    // Unified "Chi tiết" tab + "AI Agent" tab present; API key UI MUST be hidden from public users
     assert.ok(html.includes('data-view="annotations"'));
     assert.ok(html.includes('data-view="details"'));
     assert.ok(html.includes('data-view="agent"'));
     assert.ok(html.includes('id="agentWorkspace"'));
     assert.ok(html.includes('id="agentBuilderPanel"'));
-    assert.ok(html.includes('id="agentConnectPanel"'));
-    assert.ok(html.includes('id="agentConnectBtn"'));
+    assert.equal(html.includes('id="agentConnectPanel"'), false, 'API key connection panel must be hidden from end users');
+    assert.equal(html.includes('id="agentConnectBtn"'), false, 'Kết nối AI button must be hidden from end users');
+    assert.equal(html.includes('id="acApiKey"'), false, 'API key input must not exist in HTML');
+    assert.equal(html.includes('Hiện key'), false, 'Reveal API key button must not exist in HTML');
     assert.ok(html.includes('/agent.js'));
     assert.equal(html.includes('data-view="criteria"'), false);
     assert.equal(html.includes('data-view="refined"'), false);
 
     const agentJsRes = await fetch(`${baseUrl}/agent.js`);
     assert.equal(agentJsRes.status, 200);
+    const agentJsText = await agentJsRes.text();
+    assert.equal(agentJsText.includes('aistudio.google.com/apikey'), false, 'Client agent.js must not expose API key URLs');
+    assert.ok(agentJsText.includes('notifyEvaluationUpdated'), 'Client agent.js must sync live re-grade results');
 
     // Test GET & POST /api/agent over live HTTP server
     const agentMetaRes = await fetch(`${baseUrl}/api/agent`);
@@ -672,6 +686,24 @@ test('AI Agent engine validates custom agent configs, resolves all 6 LLM provide
   assert.equal(sanitized.model, catalog.defaultModel);
   assert.equal(sanitized.language, 'vi-en');
   assert.deepEqual(sanitized.enabledTools, ['evaluate_essay', 'upgrade_vocabulary']);
+
+  // Verify Agent system instructions always bind to the LATEST re-graded scores & override stale chat history scores
+  const { sanitizeContext, buildSystemInstructions } = require('../agentEngine');
+  const freshCtx = sanitizeContext({
+    taskType: 'task2',
+    prompt: SAMPLE_ESSAYS[2].prompt,
+    essayText: SAMPLE_ESSAYS[2].essayText,
+    latestEvaluation: {
+      scores: { overall: 8.0, taskAchievement: 8.0, coherenceCohesion: 8.5, lexicalResource: 7.5, grammaticalRange: 8.0 },
+      overviewNarrative: 'Bài viết mới cập nhật đạt mạch lập luận xuất sắc.',
+      weaknesses: ['Cần tinh chỉnh nhẹ collocation ở đoạn 3.'],
+      improvements: [{ relatedTo: 'LR', action: 'Thay diễn đạt phổ thông bằng cụm học thuật.' }]
+    }
+  });
+  const sysInstr = buildSystemInstructions(DEFAULT_AGENTS[0], freshCtx);
+  assert.ok(sysInstr.includes('Overall Band: 8.0 / 9.0'), 'Agent prompt must include latest official score');
+  assert.ok(sysInstr.includes('NGUỒN ĐIỂM DUY NHẤT'), 'Agent prompt must enforce latest score as single source of truth');
+  assert.ok(sysInstr.includes('điểm CŨ'), 'Agent prompt must explicitly override stale scores in older messages');
 
   // Explicit grading + vocabulary command on essay executes local tools cleanly
   const gradeEvents = [];

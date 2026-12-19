@@ -1,5 +1,7 @@
+const crypto = require('node:crypto');
 const {
   evaluateEssay,
+  roundIeltsBand,
   parseJsonFromModelText,
   mergeApiEvaluation
 } = require('./public/engine/evaluator');
@@ -10,6 +12,55 @@ const {
   buildFastProviderOptions,
   sanitizeConnection
 } = require('./agentEngine');
+
+const MAX_CACHE_ENTRIES = 120;
+const EVAL_CACHE = new Map();
+
+function buildEvaluationCacheKey({ prompt, essayText, taskType, task1PromptId = '', task1SubType = '' }) {
+  const normalizedPrompt = String(prompt || '').replace(/\r\n/g, '\n').trim();
+  const normalizedEssay = String(essayText || '').replace(/\r\n/g, '\n').trim();
+  const payload = [
+    'v3',
+    taskType === 'task1' ? 'task1' : 'task2',
+    String(task1PromptId || '').trim(),
+    String(task1SubType || '').trim(),
+    normalizedPrompt,
+    normalizedEssay
+  ].join('\n:::\n');
+  return crypto.createHash('sha256').update(payload).digest('hex');
+}
+
+function getCachedEvaluation(cacheKey) {
+  if (!EVAL_CACHE.has(cacheKey)) return null;
+  const hit = EVAL_CACHE.get(cacheKey);
+  // Refresh LRU order
+  EVAL_CACHE.delete(cacheKey);
+  EVAL_CACHE.set(cacheKey, hit);
+  return JSON.parse(JSON.stringify(hit));
+}
+
+function setCachedEvaluation(cacheKey, evaluation) {
+  if (!evaluation || evaluation.meta?.engine !== 'examiner-api') return;
+  if (EVAL_CACHE.has(cacheKey)) EVAL_CACHE.delete(cacheKey);
+  EVAL_CACHE.set(cacheKey, JSON.parse(JSON.stringify(evaluation)));
+  if (EVAL_CACHE.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = EVAL_CACHE.keys().next().value;
+    if (oldestKey) EVAL_CACHE.delete(oldestKey);
+  }
+}
+
+function clearEvaluationCache() {
+  EVAL_CACHE.clear();
+}
+
+function calibrateCriterionScore(aiVal, baseVal, { allowDeepDownward = false } = {}) {
+  const b = roundIeltsBand(Number.isFinite(Number(baseVal)) ? Number(baseVal) : 5.0);
+  const a = Number(aiVal);
+  if (!Number.isFinite(a)) return b;
+  const minAllowed = allowDeepDownward ? Math.max(0.0, b - 2.0) : Math.max(0.0, b - 0.5);
+  const maxAllowed = Math.min(9.0, b + 0.5);
+  return roundIeltsBand(Math.max(minAllowed, Math.min(maxAllowed, a)));
+}
 
 const AI_ANALYSIS_SYSTEM_PROMPT = `Bạn là Giám khảo IELTS Writing Học thuật (Academic Module) cấp cao, chấm thi khách quan và nghiêm khắc theo thang Band 0.0–9.0 của IELTS Public Band Descriptors.
 
@@ -220,6 +271,12 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
     return base;
   }
 
+  const cacheKey = buildEvaluationCacheKey({ prompt, essayText, taskType, task1PromptId, task1SubType });
+  const cached = getCachedEvaluation(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const conn = sanitizeConnection(connection);
   const resolved = await resolveLanguageModel(conn, { model: DEFAULT_MODEL_ID });
   const serverFallback =
@@ -265,7 +322,7 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
         output: Output.object({ schema }),
         system: AI_ANALYSIS_SYSTEM_PROMPT,
         prompt: userPrompt,
-        temperature: 0.65,
+        temperature: 0,
         maxRetries: 0,
         timeout: 22000,
         providerOptions: buildFastProviderOptions(target.provider, target.modelId)
@@ -281,7 +338,7 @@ async function evaluateWithAi({ prompt, essayText, taskType, task1PromptId = '',
 QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải thích ngoài JSON) theo cấu trúc:
 {"scores":{"taskAchievement":6.5,"coherenceCohesion":6.5,"lexicalResource":6.0,"grammaticalRange":6.5},"executiveSummary":{"overviewNarrative":"...","strengths":["..."],"weaknesses":["..."],"improvements":[{"relatedTo":"...","action":"..."}]},"annotations":[{"sentenceText":"...","spanText":"...","criterion":"grammar","severity":"slip","categoryLabel":"...","reason":"...","suggestion":"...","fixedSentence":"..."}],"criteria":{"task":{"summary":"...","deepAnalysis":[{"aspect":"...","status":"...","tone":"warning","location":"Đoạn 1","quote":"...","highlight":"...","note":"...","analysis":"...","whyOrAction":"..."}]},"cohesion":{"summary":"...","deepAnalysis":[...]},"lexical":{"summary":"...","deepAnalysis":[...],"wordUpgrades":[{"original":"...","location":"Đoạn 1","sentence":"...","upgrade":"...","bandImpact":"...","whyUse":"...","rewrittenSentence":"..."}]},"grammar":{"summary":"...","deepAnalysis":[...]}}}`,
           prompt: userPrompt,
-          temperature: 0.65,
+          temperature: 0,
           maxRetries: 0,
           timeout: 22000,
           providerOptions: buildFastProviderOptions(target.provider, target.modelId)
@@ -310,18 +367,20 @@ QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải th
 
       if (!output || typeof output !== 'object') continue;
 
-      // Guardrail: enforce hard-penalty ceilings so AI never inflates under-length or fabricated-figure essays
+      // Guardrail: calibrate AI scores tightly against deterministic rubric baseline so repeated runs stay consistent
       const safeScores = {
-        taskAchievement: Number(output.scores?.taskAchievement ?? base.scores.taskAchievement),
-        coherenceCohesion: Number(output.scores?.coherenceCohesion ?? base.scores.coherenceCohesion),
-        lexicalResource: Number(output.scores?.lexicalResource ?? base.scores.lexicalResource),
-        grammaticalRange: Number(output.scores?.grammaticalRange ?? base.scores.grammaticalRange)
+        taskAchievement: calibrateCriterionScore(output.scores?.taskAchievement, base.scores.taskAchievement, {
+          allowDeepDownward: true
+        }),
+        coherenceCohesion: calibrateCriterionScore(output.scores?.coherenceCohesion, base.scores.coherenceCohesion),
+        lexicalResource: calibrateCriterionScore(output.scores?.lexicalResource, base.scores.lexicalResource),
+        grammaticalRange: calibrateCriterionScore(output.scores?.grammaticalRange, base.scores.grammaticalRange)
       };
       if (base.meta.effectiveWordCount < base.meta.minWords) {
-        safeScores.taskAchievement = Math.min(safeScores.taskAchievement, base.scores.taskAchievement + 0.5);
+        safeScores.taskAchievement = Math.min(safeScores.taskAchievement, base.scores.taskAchievement);
       }
       if (base.executiveSummary.hardPenalties.some((p) => p.includes('Sai số liệu') || p.includes('Overview'))) {
-        safeScores.taskAchievement = Math.min(safeScores.taskAchievement, Math.max(base.scores.taskAchievement + 0.5, 5.0));
+        safeScores.taskAchievement = Math.min(safeScores.taskAchievement, Math.max(base.scores.taskAchievement, 5.0));
       }
 
       const taskDeepHydrated = hydrateDeepItems(output.criteria?.task?.deepAnalysis, essayText, base.criteria.task.deepAnalysis);
@@ -352,7 +411,7 @@ QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải th
         }
       };
 
-      return mergeApiEvaluation({
+      const mergedResult = mergeApiEvaluation({
         apiJson: verifiedApiJson,
         prompt,
         essayText,
@@ -360,6 +419,8 @@ QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải th
         task1PromptId,
         task1SubType
       });
+      setCachedEvaluation(cacheKey, mergedResult);
+      return mergedResult;
     } catch (err) {
       console.error(`[aiEvaluator] ${target.provider}/${target.modelId} fallback:`, err?.message || err);
     }
@@ -371,5 +432,8 @@ QUAN TRỌNG: Chỉ trả về đúng 1 khối JSON hợp lệ (không giải th
 module.exports = {
   AI_ANALYSIS_SYSTEM_PROMPT,
   evaluateWithAi,
-  verifyWordUpgradesAgainstEssay
+  verifyWordUpgradesAgainstEssay,
+  buildEvaluationCacheKey,
+  clearEvaluationCache,
+  calibrateCriterionScore
 };

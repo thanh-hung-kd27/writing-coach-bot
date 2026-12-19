@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Writing Examiner — Chấm &amp; Phân Tích Chuẩn Khảo Thí</title>
-  <link rel="stylesheet" href="/styles.css?v=19" />
+  <link rel="stylesheet" href="/styles.css?v=20" />
 </head>
 
 <body>
@@ -239,10 +239,6 @@
                 <span id="agentRuntimeMeta" class="agent-runtime-meta">Sẵn sàng</span>
               </div>
               <div class="agent-header-actions">
-                <button id="agentConnectBtn" class="btn btn-secondary btn-sm agent-connect-btn" type="button">
-                  <span id="agentConnDot" class="status-dot dot-warn"></span>
-                  <span>Kết nối AI</span>
-                </button>
                 <button id="agentCreateBtn" class="btn btn-secondary btn-sm" type="button">Tạo Agent</button>
                 <button id="agentEditBtn" class="btn-text" type="button">Sửa</button>
                 <button id="agentResetChatBtn" class="btn-text" type="button">Mới</button>
@@ -274,7 +270,7 @@
               <div class="agent-builder-head">
                 <div>
                   <h3 id="agentBuilderTitle" class="agent-builder-title">Tạo AI Agent mới</h3>
-                  <p id="agentBuilderSub" class="agent-builder-sub">Tùy biến vai trò, chỉ dẫn hệ thống, mô hình AI Gateway và bộ công cụ được phép sử dụng.</p>
+                  <p id="agentBuilderSub" class="agent-builder-sub">Tùy biến vai trò, chỉ dẫn hệ thống, ngôn ngữ và bộ công cụ được phép sử dụng.</p>
                 </div>
                 <button id="agentBuilderCancelTop" class="btn-text" type="button">Quay lại chat</button>
               </div>
@@ -304,7 +300,7 @@
 
               <div class="agent-form-grid">
                 <label class="agent-field">
-                  <span class="agent-field-label">Mô hình AI (Vercel AI Gateway)</span>
+                  <span class="agent-field-label">Chế độ phân tích</span>
                   <select id="abModel" class="select-control agent-full-select"></select>
                 </label>
 
@@ -342,49 +338,6 @@
                 <div class="agent-builder-foot-right">
                   <button id="abCancelBtn" class="btn btn-secondary btn-sm" type="button">Hủy</button>
                   <button id="abSaveBtn" class="btn btn-primary btn-sm" type="submit">Lưu Agent</button>
-                </div>
-              </div>
-            </form>
-
-            <!-- AI Provider Connection Panel (Gemini Free / Groq Free / Claude / OpenAI / OpenRouter / Gateway) -->
-            <form id="agentConnectPanel" class="agent-builder hidden" novalidate>
-              <div class="agent-builder-head">
-                <div>
-                  <h3 class="agent-builder-title">Kết nối mô hình AI thật</h3>
-                  <p class="agent-builder-sub">Kết nối trực tiếp tới Gemini, Groq (miễn phí không cần thẻ), Claude, ChatGPT hoặc Vercel AI Gateway để trả lời tự nhiên đúng từng câu hỏi. Key chỉ lưu trong trình duyệt của bạn.</p>
-                </div>
-                <button id="acBackBtn" class="btn-text" type="button">Quay lại chat</button>
-              </div>
-
-              <div class="agent-form-grid">
-                <label class="agent-field">
-                  <span class="agent-field-label">Nhà cung cấp AI</span>
-                  <select id="acProvider" class="select-control agent-full-select"></select>
-                </label>
-
-                <label class="agent-field">
-                  <span class="agent-field-label">Mô hình phản hồi</span>
-                  <select id="acModel" class="select-control agent-full-select"></select>
-                </label>
-              </div>
-
-              <div id="acKeyFieldWrap" class="agent-field">
-                <div class="agent-key-label-row">
-                  <span class="agent-field-label">API Key</span>
-                  <button id="acToggleKeyBtn" class="btn-text" type="button">Hiện key</button>
-                </div>
-                <input id="acApiKey" class="agent-text-input" type="password" autocomplete="off" spellcheck="false"
-                  placeholder="Dán API Key tại đây..." />
-                <a id="acKeyHelpLink" class="agent-key-help" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy Gemini API Key miễn phí tại Google AI Studio ↗</a>
-              </div>
-
-              <div id="acStatusBox" class="agent-conn-feedback hidden"></div>
-
-              <div class="agent-builder-foot">
-                <button id="acClearBtn" class="btn-text agent-delete-btn hidden" type="button">Xóa kết nối đã lưu</button>
-                <div class="agent-builder-foot-right">
-                  <button id="acSaveDirectBtn" class="btn btn-secondary btn-sm" type="button">Lưu nhanh</button>
-                  <button id="acTestSaveBtn" class="btn btn-primary btn-sm" type="submit">Kiểm tra &amp; Lưu</button>
                 </div>
               </div>
             </form>
@@ -600,10 +553,10 @@
     <span>Đang chấm bài theo chuẩn IELTS...</span>
   </div>
 
-  <script src="/engine/promptBank.js?v=19"></script>
-  <script src="/engine/evaluator.js?v=19"></script>
-  <script src="/agent.js?v=19"></script>
-  <script src="/app.js?v=19"></script>
+  <script src="/engine/promptBank.js?v=20"></script>
+  <script src="/engine/evaluator.js?v=20"></script>
+  <script src="/agent.js?v=20"></script>
+  <script src="/app.js?v=20"></script>
 </body>
 
 </html>

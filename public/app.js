@@ -10,6 +10,7 @@
 const THEME_STORAGE_KEY = 'ielts_examiner_theme_v2';
 const LEGACY_THEME_STORAGE_KEY = 'ielts_examiner_theme_v1';
 const HISTORY_STORAGE_KEY = 'ielts_examiner_history_v1';
+const EVAL_CACHE_STORAGE_KEY = 'ielts_examiner_eval_cache_v3';
 const WALLPAPER_DB_NAME = 'ielts_examiner_media';
 const WALLPAPER_STORE = 'wallpapers';
 const WALLPAPER_KEY = 'active_wallpaper';
@@ -2033,6 +2034,61 @@ function renderReport(animateTopGauges = false) {
   });
 }
 
+function buildClientEvalCacheKey({ taskType, task1PromptId, prompt, essayText }) {
+  const normPrompt = String(prompt || '').replace(/\r\n/g, '\n').trim();
+  const normEssay = String(essayText || '').replace(/\r\n/g, '\n').trim();
+  return `${taskType === 'task1' ? 'task1' : 'task2'}::${String(task1PromptId || '').trim()}::${normPrompt}::${normEssay}`;
+}
+
+function readCachedEvaluation(cacheKey) {
+  try {
+    const raw = localStorage.getItem(EVAL_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return null;
+    const hit = list.find((item) => item && item.key === cacheKey && item.data?.meta?.engine === 'examiner-api');
+    return hit ? hit.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedEvaluation(cacheKey, evaluation) {
+  if (!evaluation || evaluation.meta?.engine !== 'examiner-api') return;
+  try {
+    const raw = localStorage.getItem(EVAL_CACHE_STORAGE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const filtered = Array.isArray(list) ? list.filter((item) => item && item.key !== cacheKey) : [];
+    filtered.unshift({ key: cacheKey, savedAt: Date.now(), data: evaluation });
+    localStorage.setItem(EVAL_CACHE_STORAGE_KEY, JSON.stringify(filtered.slice(0, 15)));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function getLatestEvaluationSummary() {
+  if (state.dirty || !state.evaluation || !state.evaluation.scores) return null;
+  const ev = state.evaluation;
+  return {
+    scores: ev.scores,
+    wordCount: ev.meta?.wordCount || countWords(els.essayInput.value),
+    effectiveWordCount: ev.meta?.effectiveWordCount || countWords(els.essayInput.value),
+    overviewNarrative: ev.executiveSummary?.overviewNarrative || '',
+    strengths: ev.executiveSummary?.strengths || [],
+    weaknesses: ev.executiveSummary?.weaknesses || [],
+    improvements: ev.executiveSummary?.improvements || [],
+    topErrors: (ev.annotations || []).slice(0, 10).map((a) => ({
+      criterion: a.criterion,
+      severity: a.severity,
+      categoryLabel: a.categoryLabel,
+      spanText: a.spanText,
+      reason: a.reason,
+      suggestion: a.suggestion
+    })),
+    evaluatedAt: ev.meta?.evaluatedAt || ''
+  };
+}
+
 async function runEvaluate(saveHistory = true) {
   const liveText = els.essayInput.value;
   state.currentEssay = liveText;
@@ -2047,35 +2103,38 @@ async function runEvaluate(saveHistory = true) {
 
   els.loadingToast.classList.remove('hidden');
   try {
-    let savedConn = null;
-    try {
-      const rawConn = localStorage.getItem('ielts_examiner_ai_conn_v1');
-      if (rawConn) savedConn = JSON.parse(rawConn);
-    } catch {
-      savedConn = null;
-    }
+    const task1PromptId = state.taskType === 'task1' ? state.currentPromptId : '';
+    const cacheKey = buildClientEvalCacheKey({
+      taskType: state.taskType,
+      task1PromptId,
+      prompt: state.currentPrompt,
+      essayText: liveText
+    });
 
-    let data = null;
-    try {
-      const res = await fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: state.currentPrompt,
-          essayText: liveText,
-          taskType: state.taskType,
-          task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
-          task1SubType: state.currentTask1SubType,
-          connection: savedConn,
-          saveHistory
-        })
-      });
-      const json = await res.json();
-      if (res.ok && Number(json?.schemaVersion || 0) >= 4) {
-        data = json;
+    // Return exact identical evaluation when grading the exact same essay & prompt again
+    let data = readCachedEvaluation(cacheKey);
+    if (!data) {
+      try {
+        const res = await fetch('/api/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: state.currentPrompt,
+            essayText: liveText,
+            taskType: state.taskType,
+            task1PromptId,
+            task1SubType: state.currentTask1SubType,
+            saveHistory
+          })
+        });
+        const json = await res.json();
+        if (res.ok && Number(json?.schemaVersion || 0) >= 4) {
+          data = json;
+          writeCachedEvaluation(cacheKey, data);
+        }
+      } catch {
+        data = null;
       }
-    } catch {
-      data = null;
     }
 
     // Seamlessly evaluate via the shared single-source v4 engine if server returned a legacy payload or is unreachable
@@ -2084,7 +2143,7 @@ async function runEvaluate(saveHistory = true) {
         prompt: state.currentPrompt,
         essayText: liveText,
         taskType: state.taskType,
-        task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+        task1PromptId,
         task1SubType: state.currentTask1SubType
       });
     }
@@ -2099,7 +2158,7 @@ async function runEvaluate(saveHistory = true) {
         id: `eval_${Date.now()}`,
         createdAt: normalized.meta?.evaluatedAt || new Date().toISOString(),
         taskType: state.taskType,
-        task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+        task1PromptId,
         task1SubType: state.currentTask1SubType,
         prompt: normalized.meta?.prompt || state.currentPrompt,
         essayText: liveText,
@@ -2115,6 +2174,7 @@ async function runEvaluate(saveHistory = true) {
     renderAnnotatedEssay();
     renderReport(true);
     updateWordStatus();
+    if (agentController) agentController.notifyEvaluationUpdated(normalized);
   } catch (err) {
     els.wordStatusDot.className = 'status-dot dot-err';
     els.wordStatusText.textContent = err.message;
@@ -2553,12 +2613,21 @@ function handleAgentEvaluationSync(rawEval) {
   if (!rawEval) return;
   const normalized = normalizeEvaluationPayload(rawEval);
   if (!normalized) return;
+  const liveText = els.essayInput.value;
   state.evaluation = normalized;
-  state.evaluatedEssaySnapshot = els.essayInput.value;
+  state.evaluatedEssaySnapshot = liveText;
+  const cacheKey = buildClientEvalCacheKey({
+    taskType: state.taskType,
+    task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+    prompt: state.currentPrompt,
+    essayText: liveText
+  });
+  writeCachedEvaluation(cacheKey, normalized);
   markDirty(false);
   renderAnnotatedEssay();
   renderReport(true);
   updateWordStatus();
+  if (agentController) agentController.notifyEvaluationUpdated(normalized);
 }
 
 async function init() {
@@ -2585,7 +2654,8 @@ async function init() {
         prompt: state.currentPrompt,
         essayText: els.essayInput.value,
         wordCount: countWords(els.essayInput.value),
-        latestScores: !state.dirty && state.evaluation ? state.evaluation.scores : null
+        latestScores: !state.dirty && state.evaluation ? state.evaluation.scores : null,
+        latestEvaluation: getLatestEvaluationSummary()
       }),
       applyEditorProposal: applyAgentProposalToEditor,
       onAgentEvaluation: handleAgentEvaluationSync

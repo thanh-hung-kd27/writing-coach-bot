@@ -296,15 +296,59 @@ function sanitizeConnection(raw) {
   };
 }
 
+function sanitizeLatestEvaluation(rawEv) {
+  if (!rawEv || typeof rawEv !== 'object' || !rawEv.scores || typeof rawEv.scores !== 'object') {
+    return null;
+  }
+  const s = rawEv.scores;
+  const overall = Number(s.overall);
+  if (!Number.isFinite(overall)) return null;
+  return {
+    scores: {
+      overall,
+      taskAchievement: Number.isFinite(Number(s.taskAchievement)) ? Number(s.taskAchievement) : overall,
+      coherenceCohesion: Number.isFinite(Number(s.coherenceCohesion)) ? Number(s.coherenceCohesion) : overall,
+      lexicalResource: Number.isFinite(Number(s.lexicalResource)) ? Number(s.lexicalResource) : overall,
+      grammaticalRange: Number.isFinite(Number(s.grammaticalRange)) ? Number(s.grammaticalRange) : overall
+    },
+    wordCount: Number.isFinite(Number(rawEv.wordCount)) ? Number(rawEv.wordCount) : null,
+    effectiveWordCount: Number.isFinite(Number(rawEv.effectiveWordCount)) ? Number(rawEv.effectiveWordCount) : null,
+    overviewNarrative: String(rawEv.overviewNarrative || '').trim().slice(0, 1200),
+    strengths: Array.isArray(rawEv.strengths) ? rawEv.strengths.slice(0, 3).map((x) => String(x || '').slice(0, 320)) : [],
+    weaknesses: Array.isArray(rawEv.weaknesses) ? rawEv.weaknesses.slice(0, 4).map((x) => String(x || '').slice(0, 320)) : [],
+    improvements: Array.isArray(rawEv.improvements)
+      ? rawEv.improvements.slice(0, 4).map((im) => ({
+          relatedTo: String(im?.relatedTo || '').slice(0, 120),
+          action: String(im?.action || im || '').slice(0, 360)
+        }))
+      : [],
+    topErrors: Array.isArray(rawEv.topErrors)
+      ? rawEv.topErrors.slice(0, 10).map((e) => ({
+          criterion: String(e?.criterion || 'grammar'),
+          severity: String(e?.severity || 'slip'),
+          categoryLabel: String(e?.categoryLabel || '').slice(0, 100),
+          spanText: String(e?.spanText || '').slice(0, 200),
+          reason: String(e?.reason || '').slice(0, 300),
+          suggestion: String(e?.suggestion || '').slice(0, 200)
+        }))
+      : [],
+    evaluatedAt: String(rawEv.evaluatedAt || '').slice(0, 64)
+  };
+}
+
 function sanitizeContext(raw) {
   const ctx = raw && typeof raw === 'object' ? raw : {};
+  const latestEvaluation = sanitizeLatestEvaluation(ctx.latestEvaluation);
+  const latestScores =
+    latestEvaluation?.scores || (ctx.latestScores && typeof ctx.latestScores === 'object' ? ctx.latestScores : null);
   return {
     taskType: ctx.taskType === 'task1' ? 'task1' : 'task2',
     promptId: String(ctx.promptId || '').trim().slice(0, 80),
     task1SubType: String(ctx.task1SubType || '').trim().slice(0, 40),
     prompt: String(ctx.prompt || '').trim().slice(0, 2500),
     essayText: String(ctx.essayText || '').slice(0, 20000),
-    latestScores: ctx.latestScores && typeof ctx.latestScores === 'object' ? ctx.latestScores : null
+    latestScores,
+    latestEvaluation
   };
 }
 
@@ -731,8 +775,20 @@ function buildSystemInstructions(agentConfig, ctx) {
     task1Obj?.groundTruth?.factsSummary ? `- Số liệu chuẩn Task 1 (bắt buộc bám sát nếu phân tích đề này): ${task1Obj.groundTruth.factsSummary}` : '',
     `- Số từ trong khung viết: ${wordCount} từ`,
     ctx.latestScores && Number.isFinite(Number(ctx.latestScores.overall))
-      ? `- Kết quả chấm gần nhất: Overall ${Number(ctx.latestScores.overall).toFixed(1)} (TA/TR ${Number(ctx.latestScores.taskAchievement || 0).toFixed(1)}, CC ${Number(ctx.latestScores.coherenceCohesion || 0).toFixed(1)}, LR ${Number(ctx.latestScores.lexicalResource || 0).toFixed(1)}, GRA ${Number(ctx.latestScores.grammaticalRange || 0).toFixed(1)})`
-      : '- Trạng thái chấm: Chưa chấm hoặc vừa chỉnh sửa.',
+      ? [
+          '',
+          '### KẾT QUẢ CHẤM CHÍNH THỨC MỚI NHẤT CỦA BÀI HIỆN TẠI (NGUỒN ĐIỂM DUY NHẤT)',
+          `- Overall Band: ${Number(ctx.latestScores.overall).toFixed(1)} / 9.0 | ${ctx.taskType === 'task1' ? 'Task Achievement' : 'Task Response'}: ${Number(ctx.latestScores.taskAchievement || 0).toFixed(1)} | Coherence & Cohesion: ${Number(ctx.latestScores.coherenceCohesion || 0).toFixed(1)} | Lexical Resource: ${Number(ctx.latestScores.lexicalResource || 0).toFixed(1)} | Grammatical Range & Accuracy: ${Number(ctx.latestScores.grammaticalRange || 0).toFixed(1)}`,
+          ctx.latestEvaluation?.overviewNarrative ? `- Tổng quan bản chấm mới nhất: ${ctx.latestEvaluation.overviewNarrative}` : '',
+          ctx.latestEvaluation?.weaknesses?.length ? `- Điểm yếu bản chấm mới nhất: ${ctx.latestEvaluation.weaknesses.join(' ; ')}` : '',
+          ctx.latestEvaluation?.improvements?.length
+            ? `- Định hướng cải thiện mới nhất: ${ctx.latestEvaluation.improvements.map((i) => `${i.relatedTo ? `[${i.relatedTo}] ` : ''}${i.action}`).join(' ; ')}`
+            : '',
+          '- QUY TẮC BẮT BUỘC VỀ ĐỒNG BỘ ĐIỂM: Nếu trong lịch sử hội thoại phía trước có nhắc đến bất kỳ band điểm nào khác, đó là điểm CŨ của bản nháp trước đã hết hiệu lực. TUYỆT ĐỐI chỉ căn cứ theo KẾT QUẢ CHẤM MỚI NHẤT này và văn bản bài viết hiện tại bên dưới.'
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '- Trạng thái chấm: Bài viết hiện chưa được chấm (hoặc vừa chỉnh sửa so với lần chấm trước). TUYỆT ĐỐI KHÔNG dùng lại điểm cũ từ các tin nhắn trước đó; nếu người dùng hỏi điểm hiện tại hãy gọi công cụ `evaluate_essay`.',
     ctx.essayText.trim()
       ? `\n--- BÀI VIẾT HIỆN TẠI TRONG KHUNG SOẠN THẢO ---\n${ctx.essayText.trim()}\n--- HẾT BÀI VIẾT ---`
       : '- Khung soạn thảo hiện đang trống.'
@@ -758,7 +814,7 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
   if (hasEssay && enabled.has('evaluate_essay')) {
     allTools.evaluate_essay = tool({
       description:
-        'Chấm bài viết tiếng Anh đang có trong khung soạn thảo theo 4 tiêu chí IELTS (0.0–9.0). Chỉ gọi khi người dùng yêu cầu chấm bài hoặc kiểm tra band điểm bài viết hiện tại.',
+        'Chấm bài viết tiếng Anh đang có trong khung soạn thảo theo 4 tiêu chí IELTS (0.0–9.0). Nếu bài viết hiện tại đã có KẾT QUẢ CHẤM CHÍNH THỨC MỚI NHẤT thì trả về đúng điểm đồng bộ đó.',
       inputSchema: z.object({
         syncDashboard: z
           .boolean()
@@ -766,7 +822,36 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
           .describe('Đồng bộ điểm lên vòng điểm tổng quan phía trên (mặc định true).')
       }),
       execute: async ({ syncDashboard = true }) => {
-        const ev = getEval();
+        // Reuse the exact synchronized latest evaluation when current essay is already graded
+        if (ctx.latestEvaluation && ctx.latestEvaluation.scores) {
+          return {
+            hasEssay: true,
+            alreadySynced: true,
+            taskType: ctx.taskType,
+            wordCount: ctx.latestEvaluation.wordCount || (ctx.essayText.trim().match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length,
+            scores: ctx.latestEvaluation.scores,
+            overviewNarrative: ctx.latestEvaluation.overviewNarrative,
+            strengths: ctx.latestEvaluation.strengths,
+            weaknesses: ctx.latestEvaluation.weaknesses,
+            improvements: ctx.latestEvaluation.improvements,
+            errorCount: ctx.latestEvaluation.topErrors.length,
+            topErrors: ctx.latestEvaluation.topErrors
+          };
+        }
+        // Otherwise grade with the same unified deterministic AI evaluator used by /api/evaluate
+        let ev = null;
+        try {
+          const { evaluateWithAi } = require('./aiEvaluator');
+          ev = await evaluateWithAi({
+            prompt: ctx.prompt,
+            essayText: ctx.essayText,
+            taskType: ctx.taskType,
+            task1PromptId: ctx.taskType === 'task1' ? ctx.promptId : '',
+            task1SubType: ctx.task1SubType
+          });
+        } catch {
+          ev = getEval();
+        }
         if (ev && syncDashboard && onSideEffect) {
           onSideEffect({ type: 'evaluation-sync', evaluation: ev });
         }
@@ -804,17 +889,20 @@ function buildToolSet({ aiMod, z, agentConfig, ctx, onSideEffect }) {
         if (!ev) {
           return { hasEssay: false, message: 'Khung soạn thảo đang trống, chưa có bài viết để bóc tách lỗi.' };
         }
+        const latestErrs = Array.isArray(ctx.latestEvaluation?.topErrors) ? ctx.latestEvaluation.topErrors : [];
+        const sourceList = latestErrs.length ? latestErrs : ev.annotations;
         const filtered =
-          criterion === 'all' ? ev.annotations : ev.annotations.filter((a) => a.criterion === criterion);
+          criterion === 'all' ? sourceList : sourceList.filter((a) => a.criterion === criterion);
         return {
           hasEssay: true,
           criterion,
+          scores: ctx.latestScores || ev.scores,
           totalErrors: filtered.length,
           annotations: filtered.slice(0, 12).map((a) => ({
             criterion: a.criterion,
             severity: a.severity,
             categoryLabel: a.categoryLabel,
-            sentenceText: a.sentenceText,
+            sentenceText: a.sentenceText || '',
             spanText: a.spanText,
             reason: a.reason,
             suggestion: a.suggestion
@@ -930,34 +1018,24 @@ function summarizeToolResult(toolName, output) {
   return 'Đã hoàn thành';
 }
 
-function formatProviderError(err, providerLabel) {
+function formatProviderError(err) {
   const msg = String(err?.message || '');
   const lower = msg.toLowerCase();
   const status = Number(err?.statusCode || err?.status || 0);
 
-  if (status === 401 || lower.includes('invalid api key') || lower.includes('incorrect api key') || lower.includes('api_key_invalid') || lower.includes('authentication')) {
-    return `API Key của ${providerLabel} không hợp lệ hoặc đã bị thu hồi. Hãy kiểm tra lại trong mục Kết nối AI.`;
+  if (status === 429 || lower.includes('rate limit') || lower.includes('quota') || lower.includes('high demand') || status === 503) {
+    return 'Hệ thống AI hiện đang có lượng truy cập cao. Vui lòng thử gửi lại sau vài giây.';
   }
-  if (status === 402 || lower.includes('insufficient_funds') || lower.includes('credit') || lower.includes('billing') || lower.includes('balance')) {
-    return `${providerLabel} chưa có credit khả dụng. Bạn có thể nạp credit hoặc gắn Google Gemini / Groq API Key miễn phí ngay trong mục Kết nối AI.`;
+  if (status === 401 || status === 402 || status === 403 || lower.includes('api key') || lower.includes('billing') || lower.includes('credit')) {
+    return 'Dịch vụ AI trên máy chủ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.';
   }
-  if (status === 403 || lower.includes('customer_verification') || lower.includes('permission')) {
-    return `${providerLabel} yêu cầu xác minh tài khoản/thanh toán. Bạn có thể chuyển sang Google Gemini API Key miễn phí (không cần thẻ) trong mục Kết nối AI.`;
-  }
-  if (status === 429 || lower.includes('rate limit') || lower.includes('quota')) {
-    return `${providerLabel} đang chạm giới hạn tốc độ (429). Vui lòng thử lại sau vài giây hoặc chuyển sang model/nhà cung cấp khác.`;
-  }
-  if (status === 404 || lower.includes('not found') || lower.includes('does not exist')) {
-    return `Model đã chọn hiện không khả dụng trên ${providerLabel}. Hãy đổi sang model khác trong mục Kết nối AI.`;
-  }
-  return `Không thể gọi ${providerLabel}: ${msg ? msg.slice(0, 180) : 'Lỗi kết nối mạng'}.`;
+  return 'Không thể kết nối máy chủ AI lúc này. Vui lòng thử lại sau vài giây.';
 }
 
 /**
- * Handles requests ONLY when no real LLM is connected or its auth/credits failed.
- * Crucially: NEVER hijacks arbitrary conversational questions with an unrelated canned outline!
- * Only executes deterministic local essay tools when the user explicitly requests one on their essay;
- * otherwise clearly explains how to connect a real LLM (Gemini/Groq free or Claude/ChatGPT) in 30s.
+ * Handles requests ONLY when no real LLM is connected or its service is temporarily unavailable.
+ * Crucially: NEVER hijacks arbitrary conversational questions with an unrelated canned outline,
+ * and NEVER exposes API key setup instructions to end users.
  */
 async function runUnconnectedHandler({ agentConfig, ctx, messages, emit, reason, explicitProviderError }) {
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
@@ -986,25 +1064,15 @@ async function runUnconnectedHandler({ agentConfig, ctx, messages, emit, reason,
       mode: 'needs-ai',
       model: agentConfig.model,
       agentName: agentConfig.name,
-      notice: reason || 'Chưa kết nối mô hình AI thật (Claude / ChatGPT / Gemini)'
+      notice: reason || 'Hệ thống AI tạm thời bận'
     });
 
-    const msgLines = explicitProviderError
-      ? [
-          `**Kết nối AI gặp sự cố:** ${reason}`,
-          'Hãy mở nút **Kết nối AI** ở thanh trên cùng của tab này để kiểm tra lại API Key hoặc đổi sang **Google Gemini / Groq (miễn phí, không cần thẻ)**.'
-        ]
-      : [
-          'Để trả lời tự nhiên và **đúng chính xác câu hỏi bạn vừa hỏi** giống **Claude / ChatGPT**, AI Agent cần kết nối tới một mô hình AI thật.',
-          reason ? `> **Trạng thái hiện tại:** ${reason}` : '',
-          'Bạn có thể kết nối ngay trong 30 giây bằng nút **Kết nối AI** bên dưới:',
-          '- **Google Gemini (Miễn phí, không cần thẻ tín dụng)**: lấy key miễn phí tại `aistudio.google.com/apikey`.',
-          '- **Groq (Miễn phí, tốc độ siêu nhanh)**: lấy key miễn phí tại `console.groq.com/keys`.',
-          '- Hoặc dán API Key của **Anthropic Claude**, **OpenAI (ChatGPT)**, **OpenRouter**, hay kích hoạt **Vercel AI Gateway**.'
-        ].filter(Boolean);
+    const msgLines = [
+      reason || 'Hệ thống AI tạm thời chưa sẵn sàng để phản hồi câu hỏi tự do lúc này. Vui lòng thử gửi lại sau vài giây.'
+    ];
 
     emit({ type: 'text-delta', text: msgLines.join('\n\n') });
-    emit({ type: 'needs-ai-setup', reason: reason || 'Chưa kết nối mô hình AI thật' });
+    emit({ type: 'needs-ai-setup', reason: reason || 'Hệ thống AI tạm thời chưa sẵn sàng' });
     emit({ type: 'done', mode: 'needs-ai', model: agentConfig.model });
     return;
   }
@@ -1014,7 +1082,7 @@ async function runUnconnectedHandler({ agentConfig, ctx, messages, emit, reason,
     mode: 'local-tool',
     model: agentConfig.model,
     agentName: agentConfig.name,
-    notice: 'Đang chạy công cụ khảo thí cục bộ · Kết nối AI (Gemini/Claude/ChatGPT) để hỏi đáp tự do'
+    notice: 'Đang chạy bộ công cụ khảo thí chuẩn hóa'
   });
 
   const sections = [];
@@ -1366,13 +1434,24 @@ async function runAgentStream({ agent: rawAgent, context: rawContext, messages: 
 }
 
 function getAgentCatalogPayload() {
+  const status = getServerAiStatus();
   return {
-    models: AVAILABLE_MODELS,
-    providers: PROVIDER_CATALOG,
+    models: AVAILABLE_MODELS.map((m) => ({
+      id: m.id,
+      label: m.label,
+      note: m.note
+    })),
+    providers: PROVIDER_CATALOG.map((p) => ({
+      id: p.id,
+      label: p.label
+    })),
     defaultModel: DEFAULT_MODEL_ID,
     tools: AVAILABLE_TOOLS,
     defaultAgents: DEFAULT_AGENTS,
-    gateway: getServerAiStatus()
+    gateway: {
+      configured: Boolean(status.configured),
+      label: status.configured ? 'Sẵn sàng' : 'Tạm thời ngoại tuyến'
+    }
   };
 }
 
@@ -1386,6 +1465,8 @@ module.exports = {
   getAgentCatalogPayload,
   sanitizeAgentConfig,
   sanitizeConnection,
+  sanitizeContext,
+  buildSystemInstructions,
   pickModelForProvider,
   buildFastProviderOptions,
   resolveLanguageModel,

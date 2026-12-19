@@ -7,116 +7,23 @@
 (function initAgentModule(global) {
   const CUSTOM_AGENTS_KEY = 'ielts_examiner_custom_agents_v1';
   const ACTIVE_AGENT_KEY = 'ielts_examiner_active_agent_v1';
-  const AI_CONNECTION_KEY = 'ielts_examiner_ai_conn_v1';
+  const LEGACY_AI_CONNECTION_KEY = 'ielts_examiner_ai_conn_v1';
 
   const FALLBACK_MODELS = [
     {
       id: 'google/gemini-3.5-flash-lite',
-      label: 'Gemini 3.5 Flash Lite',
-      provider: 'Google',
-      note: 'Tốc độ cực nhanh (~4–6 giây), trả lời mượt như ChatGPT'
+      label: 'Nhanh & Cân bằng',
+      note: 'Phản hồi nhanh, mượt mà cho hội thoại hằng ngày'
     },
     {
       id: 'google/gemini-3.5-flash',
-      label: 'Gemini 3.5 Flash',
-      provider: 'Google',
-      note: 'Phân tích sâu hơn, hỗ trợ gọi công cụ phức tạp'
+      label: 'Phân tích chuyên sâu',
+      note: 'Đào sâu lập luận và cấu trúc đoạn văn'
     },
     {
       id: 'google/gemini-3.8-flash',
-      label: 'Gemini 3.8 Flash',
-      provider: 'Google',
-      note: 'Lập luận chuyên sâu bậc cao (phản hồi chậm hơn)'
-    },
-    {
-      id: 'openai/gpt-5.4-mini',
-      label: 'GPT-5.4 mini',
-      provider: 'OpenAI',
-      note: 'Lập luận logic chặt chẽ theo phong cách ChatGPT'
-    },
-    {
-      id: 'anthropic/claude-sonnet-5.5',
-      label: 'Claude Sonnet 5.5',
-      provider: 'Anthropic',
-      note: 'Diễn đạt tự nhiên, phân tích sâu như Claude'
-    }
-  ];
-
-  const FALLBACK_PROVIDERS = [
-    {
-      id: 'google',
-      label: 'Google Gemini (Miễn phí · Không cần thẻ)',
-      keyPlaceholder: 'AIzaSy...',
-      keyHelpUrl: 'https://aistudio.google.com/apikey',
-      keyHelpLabel: 'Lấy Gemini API Key miễn phí tại Google AI Studio',
-      defaultModel: 'gemini-3.5-flash-lite',
-      models: [
-        { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Cực nhanh · Khuyên dùng)' },
-        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Cân bằng)' },
-        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Chuyên sâu)' },
-        { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Tự động mới nhất)' }
-      ]
-    },
-    {
-      id: 'groq',
-      label: 'Groq (Miễn phí · Siêu nhanh)',
-      keyPlaceholder: 'gsk_...',
-      keyHelpUrl: 'https://console.groq.com/keys',
-      keyHelpLabel: 'Lấy Groq API Key miễn phí tại Groq Console',
-      defaultModel: 'llama-3.3-70b-versatile',
-      models: [
-        { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Đa năng)' },
-        { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Lập luận mạnh)' }
-      ]
-    },
-    {
-      id: 'anthropic',
-      label: 'Anthropic Claude',
-      keyPlaceholder: 'sk-ant-...',
-      keyHelpUrl: 'https://console.anthropic.com/settings/keys',
-      keyHelpLabel: 'Lấy Anthropic API Key',
-      defaultModel: 'claude-sonnet-4-6',
-      models: [
-        { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
-        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-        { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (Nhanh)' }
-      ]
-    },
-    {
-      id: 'openai',
-      label: 'OpenAI (ChatGPT)',
-      keyPlaceholder: 'sk-...',
-      keyHelpUrl: 'https://platform.openai.com/api-keys',
-      keyHelpLabel: 'Lấy OpenAI API Key',
-      defaultModel: 'gpt-5.4-mini',
-      models: [
-        { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini (Nhanh)' },
-        { id: 'gpt-5.4', label: 'GPT-5.4 (Mạnh nhất)' },
-        { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' }
-      ]
-    },
-    {
-      id: 'openrouter',
-      label: 'OpenRouter (Claude / GPT / Free)',
-      keyPlaceholder: 'sk-or-v1-...',
-      keyHelpUrl: 'https://openrouter.ai/keys',
-      keyHelpLabel: 'Lấy OpenRouter API Key',
-      defaultModel: 'anthropic/claude-sonnet-4.5',
-      models: [
-        { id: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5 (qua OpenRouter)' },
-        { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini (qua OpenRouter)' },
-        { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (qua OpenRouter)' },
-        { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Miễn phí)' }
-      ]
-    },
-    {
-      id: 'gateway',
-      label: 'Vercel AI Gateway',
-      keyPlaceholder: 'vck_... (để trống nếu dùng OIDC trên Vercel)',
-      keyHelpUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway',
-      keyHelpLabel: 'Mở Vercel AI Gateway Dashboard',
-      defaultModel: 'google/gemini-3.5-flash-lite',
-      models: FALLBACK_MODELS.map((m) => ({ id: m.id, label: `${m.label} (${m.provider})` }))
+      label: 'Tư duy học thuật bậc cao',
+      note: 'Phân tích kỹ lưỡng phong cách học thuật cao cấp'
     }
   ];
 
@@ -357,8 +264,6 @@
       tabCountAgents: document.getElementById('tabCountAgents'),
       agentSelect: document.getElementById('agentSelect'),
       agentRuntimeMeta: document.getElementById('agentRuntimeMeta'),
-      agentConnectBtn: document.getElementById('agentConnectBtn'),
-      agentConnDot: document.getElementById('agentConnDot'),
       agentCreateBtn: document.getElementById('agentCreateBtn'),
       agentEditBtn: document.getElementById('agentEditBtn'),
       agentResetChatBtn: document.getElementById('agentResetChatBtn'),
@@ -383,46 +288,33 @@
       abStarters: document.getElementById('abStarters'),
       builderError: document.getElementById('agentBuilderError'),
       abDeleteBtn: document.getElementById('abDeleteBtn'),
-      abCancelBtn: document.getElementById('abCancelBtn'),
-
-      connectPanel: document.getElementById('agentConnectPanel'),
-      acBackBtn: document.getElementById('acBackBtn'),
-      acProvider: document.getElementById('acProvider'),
-      acModel: document.getElementById('acModel'),
-      acKeyFieldWrap: document.getElementById('acKeyFieldWrap'),
-      acApiKey: document.getElementById('acApiKey'),
-      acToggleKeyBtn: document.getElementById('acToggleKeyBtn'),
-      acKeyHelpLink: document.getElementById('acKeyHelpLink'),
-      acStatusBox: document.getElementById('acStatusBox'),
-      acClearBtn: document.getElementById('acClearBtn'),
-      acSaveDirectBtn: document.getElementById('acSaveDirectBtn'),
-      acTestSaveBtn: document.getElementById('acTestSaveBtn')
+      abCancelBtn: document.getElementById('abCancelBtn')
     };
 
     const st = {
       models: [...FALLBACK_MODELS],
-      providers: [...FALLBACK_PROVIDERS],
       tools: [...FALLBACK_TOOLS],
       defaultAgents: [...FALLBACK_DEFAULT_AGENTS],
       customAgents: [],
-      serverGateway: { configured: false, provider: 'none', method: 'unconfigured', label: 'Chưa kết nối AI' },
-
-      // User's browser-saved AI provider connection (never stored on server)
-      connection: {
-        provider: 'auto', // 'auto' | 'google' | 'groq' | 'anthropic' | 'openai' | 'openrouter' | 'gateway'
-        apiKey: '',
-        model: ''
-      },
+      serverGateway: { configured: true, label: 'Sẵn sàng' },
 
       activeAgentId: 'builtin-coach',
-      viewMode: 'chat', // 'chat' | 'builder' | 'connect'
+      viewMode: 'chat', // 'chat' | 'builder'
       editingAgentId: null,
       threads: {},
+      lastSyncedEvalSig: '',
       streaming: false,
       abortController: null
     };
 
     function loadPersistedState() {
+      // Remove any legacy browser-stored API key so credentials are never left in client storage
+      try {
+        localStorage.removeItem(LEGACY_AI_CONNECTION_KEY);
+      } catch {
+        // Ignore
+      }
+
       try {
         const rawAgents = localStorage.getItem(CUSTOM_AGENTS_KEY);
         const parsed = rawAgents ? JSON.parse(rawAgents) : [];
@@ -439,36 +331,12 @@
       } catch {
         // Ignore
       }
-
-      try {
-        const rawConn = localStorage.getItem(AI_CONNECTION_KEY);
-        if (rawConn) {
-          const parsedConn = JSON.parse(rawConn);
-          if (parsedConn && typeof parsedConn === 'object') {
-            st.connection = {
-              provider: parsedConn.provider || 'auto',
-              apiKey: String(parsedConn.apiKey || ''),
-              model: String(parsedConn.model || '')
-            };
-          }
-        }
-      } catch {
-        // Ignore
-      }
     }
 
     function saveCustomAgents() {
       try {
         localStorage.setItem(CUSTOM_AGENTS_KEY, JSON.stringify(st.customAgents));
         localStorage.setItem(ACTIVE_AGENT_KEY, st.activeAgentId);
-      } catch {
-        // Ignore
-      }
-    }
-
-    function saveConnection() {
-      try {
-        localStorage.setItem(AI_CONNECTION_KEY, JSON.stringify(st.connection));
       } catch {
         // Ignore
       }
@@ -491,34 +359,11 @@
       return st.threads[agentId];
     }
 
-    function getProviderInfo(providerId) {
-      return st.providers.find((p) => p.id === providerId) || null;
-    }
-
-    function hasActiveUserConnection() {
-      return Boolean(st.connection.provider !== 'auto' && st.connection.apiKey.trim());
-    }
-
-    function hasDirectServerKey() {
-      return Boolean(
-        st.serverGateway.configured &&
-          st.serverGateway.method &&
-          st.serverGateway.method !== 'oidc' &&
-          st.serverGateway.method !== 'unconfigured'
-      );
-    }
-
     function getActiveRuntimeSummary() {
       const active = getActiveAgent();
-      if (hasActiveUserConnection() || hasDirectServerKey()) {
-        return {
-          connected: true,
-          label: active?.role || 'Sẵn sàng hỗ trợ IELTS Writing'
-        };
-      }
       return {
-        connected: false,
-        label: 'Chưa kết nối AI · Nhấn Kết nối AI để trả lời tự do'
+        connected: Boolean(st.serverGateway.configured),
+        label: active?.role || 'Sẵn sàng hỗ trợ IELTS Writing'
       };
     }
 
@@ -548,9 +393,6 @@
       const rt = getActiveRuntimeSummary();
       if (dom.agentRuntimeMeta) {
         dom.agentRuntimeMeta.textContent = rt.label;
-      }
-      if (dom.agentConnDot) {
-        dom.agentConnDot.className = `status-dot ${rt.connected ? 'dot-ok' : 'dot-warn'}`;
       }
     }
 
@@ -582,7 +424,6 @@
       st.viewMode = mode;
       if (dom.chatPanel) dom.chatPanel.classList.toggle('hidden', mode !== 'chat');
       if (dom.builderPanel) dom.builderPanel.classList.toggle('hidden', mode !== 'builder');
-      if (dom.connectPanel) dom.connectPanel.classList.toggle('hidden', mode !== 'connect');
     }
 
     function prefersReducedMotion() {
@@ -690,10 +531,6 @@
           }
         });
       });
-
-      container.querySelectorAll('.open-connect-cta-btn').forEach((btn) => {
-        btn.addEventListener('click', openConnectPanel);
-      });
     }
 
     function updateAssistantMessageDom(msg, thread) {
@@ -706,7 +543,7 @@
 
       const modeEl = msgEl.querySelector('.agent-msg-mode');
       if (modeEl) {
-        modeEl.textContent = isBusy ? msg.statusText || 'Đang trả lời...' : msg.needsAiSetup ? 'Cần kết nối AI' : '';
+        modeEl.textContent = isBusy ? msg.statusText || 'Đang trả lời...' : '';
       }
 
       const toolsSlot = msgEl.querySelector('.agent-tools-slot');
@@ -725,17 +562,12 @@
 
       const extrasSlot = msgEl.querySelector('.agent-extras-slot');
       if (extrasSlot) {
-        const extrasSig = `${msg.proposals.map((p) => `${p.id}:${p.applied}`).join('|')}|${msg.needsAiSetup}|${msg.notice}`;
+        const extrasSig = `${msg.proposals.map((p) => `${p.id}:${p.applied}`).join('|')}|${msg.notice}`;
         if (extrasSlot.dataset.sig !== extrasSig) {
           extrasSlot.dataset.sig = extrasSig;
-          const setupCtaHtml = msg.needsAiSetup
-            ? `<div class="agent-setup-cta-row">
-                 <button class="btn btn-primary btn-sm open-connect-cta-btn" type="button">Kết nối AI ngay (Gemini / Groq miễn phí)</button>
-               </div>`
-            : '';
           const noticeHtml =
             msg.notice && !msg.needsAiSetup ? `<div class="agent-notice-bar">${esc(msg.notice)}</div>` : '';
-          extrasSlot.innerHTML = `${buildProposalsHtml(msg)}${setupCtaHtml}${noticeHtml}`;
+          extrasSlot.innerHTML = `${buildProposalsHtml(msg)}${noticeHtml}`;
           bindProposalButtonsIn(extrasSlot, thread);
         }
       }
@@ -789,9 +621,15 @@
       revealRafId = requestAnimationFrame(tick);
     }
 
-    function createMessageElement(msg, active, thread) {
+    function createMessageElement(msg, active) {
       const wrap = document.createElement('div');
       wrap.setAttribute('data-msg-id', msg.id);
+
+      if (msg.role === 'sync') {
+        wrap.className = 'agent-sync-divider';
+        wrap.innerHTML = `<span>${esc(msg.content)}</span>`;
+        return wrap;
+      }
 
       if (msg.role === 'user') {
         wrap.className = 'agent-msg agent-msg-user';
@@ -809,7 +647,7 @@
       wrap.innerHTML = `
         <div class="agent-msg-head">
           <span class="agent-msg-author">${esc(msg.agentName || active.name)}</span>
-          <span class="agent-msg-mode">${isBusy ? esc(msg.statusText || 'Đang trả lời...') : msg.needsAiSetup ? 'Cần kết nối AI' : ''}</span>
+          <span class="agent-msg-mode">${isBusy ? esc(msg.statusText || 'Đang trả lời...') : ''}</span>
         </div>
         <div class="agent-tools-slot"></div>
         <div class="agent-msg-body"></div>
@@ -951,14 +789,14 @@
               instructions: active.instructions,
               enabledTools: active.enabledTools
             },
-            connection: st.connection,
             context: {
               taskType: ctx.taskType,
               promptId: ctx.promptId,
               task1SubType: ctx.task1SubType,
               prompt: ctx.prompt,
               essayText: ctx.essayText,
-              latestScores: ctx.latestScores
+              latestScores: ctx.latestScores,
+              latestEvaluation: ctx.latestEvaluation
             },
             messages: historyPayload
           })
@@ -1069,148 +907,12 @@
       }
     }
 
-    /* ---------------- AI CONNECTION PANEL ---------------- */
-
-    function syncConnectModelsForProvider(providerId, preferredModel) {
-      const p = getProviderInfo(providerId);
-      if (!dom.acModel) return;
-
-      if (providerId === 'auto') {
-        dom.acModel.innerHTML = '<option value="">Tự động theo cấu hình máy chủ (Vercel Env / OIDC)</option>';
-        dom.acKeyFieldWrap?.classList.add('hidden');
-        return;
-      }
-
-      dom.acKeyFieldWrap?.classList.remove('hidden');
-      const models = p?.models || [];
-      dom.acModel.innerHTML = models.map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
-      dom.acModel.value = models.some((m) => m.id === preferredModel) ? preferredModel : p?.defaultModel || '';
-
-      if (dom.acApiKey) {
-        dom.acApiKey.placeholder = p?.keyPlaceholder || 'Dán API Key tại đây...';
-      }
-      if (dom.acKeyHelpLink && p?.keyHelpUrl) {
-        dom.acKeyHelpLink.href = p.keyHelpUrl;
-        dom.acKeyHelpLink.textContent = `${p.keyHelpLabel || 'Lấy API Key'} ↗`;
-      }
-    }
-
-    function showConnectFeedback(text, kind) {
-      if (!dom.acStatusBox) return;
-      dom.acStatusBox.textContent = text;
-      dom.acStatusBox.className = `agent-conn-feedback ${kind === 'ok' ? 'is-ok' : kind === 'err' ? 'is-err' : ''}`;
-      dom.acStatusBox.classList.remove('hidden');
-    }
-
-    function openConnectPanel() {
-      if (!dom.acProvider) return;
-      dom.acProvider.innerHTML =
-        st.providers.map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('') +
-        '<option value="auto">Tự động theo máy chủ (Vercel Env / OIDC)</option>';
-
-      const initProvider = st.connection.provider === 'auto' ? 'google' : st.connection.provider;
-      dom.acProvider.value = initProvider;
-      syncConnectModelsForProvider(initProvider, st.connection.model);
-
-      if (dom.acApiKey) {
-        dom.acApiKey.value = st.connection.apiKey || '';
-        dom.acApiKey.type = 'password';
-      }
-      if (dom.acToggleKeyBtn) dom.acToggleKeyBtn.textContent = 'Hiện key';
-      dom.acStatusBox?.classList.add('hidden');
-      dom.acClearBtn?.classList.toggle('hidden', !hasActiveUserConnection());
-
-      showView('connect');
-      if (dom.acApiKey && initProvider !== 'auto') dom.acApiKey.focus();
-    }
-
-    function readConnectDraft() {
-      const provider = dom.acProvider.value || 'google';
-      return {
-        provider,
-        apiKey: provider === 'auto' ? '' : dom.acApiKey.value.trim(),
-        model: provider === 'auto' ? '' : dom.acModel.value.trim()
-      };
-    }
-
-    async function handleTestAndSaveConnection(e) {
-      e.preventDefault();
-      const draft = readConnectDraft();
-      if (draft.provider !== 'auto' && draft.provider !== 'gateway' && !draft.apiKey) {
-        showConnectFeedback('Vui lòng dán API Key của nhà cung cấp đã chọn trước khi kiểm tra.', 'err');
-        dom.acApiKey?.focus();
-        return;
-      }
-
-      if (dom.acTestSaveBtn) {
-        dom.acTestSaveBtn.disabled = true;
-        dom.acTestSaveBtn.textContent = 'Đang kiểm tra...';
-      }
-      showConnectFeedback('Đang gửi yêu cầu kiểm tra kết nối tới mô hình AI...', 'info');
-
-      try {
-        const res = await fetch('/api/agent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'test-connection',
-            connection: draft
-          })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
-          showConnectFeedback(data.error || 'Kết nối thất bại. Hãy kiểm tra lại API Key.', 'err');
-          return;
-        }
-
-        st.connection = draft;
-        saveConnection();
-        renderAgentSelector();
-        showConnectFeedback(
-          `Kết nối thành công: ${data.providerLabel} · ${data.modelId}. Đang quay lại khung chat...`,
-          'ok'
-        );
-        setTimeout(() => {
-          showView('chat');
-          dom.input?.focus();
-        }, 700);
-      } catch (err) {
-        showConnectFeedback(`Lỗi kiểm tra kết nối: ${err.message || 'Không thể kết nối máy chủ'}.`, 'err');
-      } finally {
-        if (dom.acTestSaveBtn) {
-          dom.acTestSaveBtn.disabled = false;
-          dom.acTestSaveBtn.textContent = 'Kiểm tra & Lưu';
-        }
-      }
-    }
-
-    function handleSaveConnectionDirect() {
-      const draft = readConnectDraft();
-      if (draft.provider !== 'auto' && draft.provider !== 'gateway' && !draft.apiKey) {
-        showConnectFeedback('Vui lòng dán API Key trước khi lưu.', 'err');
-        dom.acApiKey?.focus();
-        return;
-      }
-      st.connection = draft;
-      saveConnection();
-      renderAgentSelector();
-      showView('chat');
-      dom.input?.focus();
-    }
-
-    function handleClearConnection() {
-      st.connection = { provider: 'auto', apiKey: '', model: '' };
-      saveConnection();
-      renderAgentSelector();
-      showView('chat');
-    }
-
     /* ---------------- AGENT BUILDER / STUDIO ---------------- */
 
     function renderBuilderModelOptions(selectedModel) {
       if (!dom.abModel) return;
       dom.abModel.innerHTML = st.models
-        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)} (${esc(m.provider)}) — ${esc(m.note)}</option>`)
+        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)} — ${esc(m.note || '')}</option>`)
         .join('');
       dom.abModel.value = st.models.some((m) => m.id === selectedModel) ? selectedModel : st.models[0].id;
     }
@@ -1388,14 +1090,6 @@
         renderThread(true);
       });
 
-      dom.agentConnectBtn?.addEventListener('click', () => {
-        if (st.viewMode === 'connect') {
-          showView('chat');
-        } else {
-          openConnectPanel();
-        }
-      });
-
       dom.agentCreateBtn?.addEventListener('click', openCreateBuilder);
       dom.agentEditBtn?.addEventListener('click', openEditBuilder);
       dom.agentResetChatBtn?.addEventListener('click', () => {
@@ -1431,22 +1125,6 @@
           if (bp) populateBuilderForm(bp);
         });
       });
-
-      // Connection events
-      dom.acBackBtn?.addEventListener('click', () => showView('chat'));
-      dom.acProvider?.addEventListener('change', () => {
-        syncConnectModelsForProvider(dom.acProvider.value, '');
-        dom.acStatusBox?.classList.add('hidden');
-      });
-      dom.acToggleKeyBtn?.addEventListener('click', () => {
-        if (!dom.acApiKey) return;
-        const hidden = dom.acApiKey.type === 'password';
-        dom.acApiKey.type = hidden ? 'text' : 'password';
-        dom.acToggleKeyBtn.textContent = hidden ? 'Ẩn key' : 'Hiện key';
-      });
-      dom.connectPanel?.addEventListener('submit', handleTestAndSaveConnection);
-      dom.acSaveDirectBtn?.addEventListener('click', handleSaveConnectionDirect);
-      dom.acClearBtn?.addEventListener('click', handleClearConnection);
     }
 
     async function hydrateCatalog() {
@@ -1455,7 +1133,6 @@
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data.models) && data.models.length) st.models = data.models;
-        if (Array.isArray(data.providers) && data.providers.length) st.providers = data.providers;
         if (Array.isArray(data.tools) && data.tools.length) st.tools = data.tools;
         if (Array.isArray(data.defaultAgents) && data.defaultAgents.length) st.defaultAgents = data.defaultAgents;
         if (data.gateway && typeof data.gateway === 'object') st.serverGateway = data.gateway;
@@ -1465,6 +1142,42 @@
       renderAgentSelector();
       renderContextStrip();
       renderThread();
+    }
+
+    function notifyEvaluationUpdated(evaluation) {
+      renderContextStrip();
+      if (!evaluation || !evaluation.scores) return;
+      const s = evaluation.scores;
+      const sig = [
+        Number(s.overall || 0).toFixed(1),
+        Number(s.taskAchievement || 0).toFixed(1),
+        Number(s.coherenceCohesion || 0).toFixed(1),
+        Number(s.lexicalResource || 0).toFixed(1),
+        Number(s.grammaticalRange || 0).toFixed(1),
+        evaluation.meta?.wordCount || 0
+      ].join('|');
+
+      if (sig === st.lastSyncedEvalSig) return;
+      st.lastSyncedEvalSig = sig;
+
+      const taskShort = evaluation.meta?.taskType === 'task1' ? 'TA' : 'TR';
+      const syncMsg = {
+        id: `sync_${Date.now()}`,
+        role: 'sync',
+        content: `Đã đồng bộ kết quả chấm mới: Overall ${Number(s.overall).toFixed(1)} (${taskShort} ${Number(s.taskAchievement).toFixed(1)} · CC ${Number(s.coherenceCohesion).toFixed(1)} · LR ${Number(s.lexicalResource).toFixed(1)} · GRA ${Number(s.grammaticalRange).toFixed(1)})`
+      };
+
+      let anyUpdated = false;
+      for (const agentId of Object.keys(st.threads)) {
+        const th = st.threads[agentId];
+        if (Array.isArray(th) && th.length > 0) {
+          th.push({ ...syncMsg, id: `${syncMsg.id}_${agentId}` });
+          anyUpdated = true;
+        }
+      }
+      if (anyUpdated) {
+        renderThread(false);
+      }
     }
 
     loadPersistedState();
@@ -1478,6 +1191,7 @@
       syncContext() {
         renderContextStrip();
       },
+      notifyEvaluationUpdated,
       focusComposer() {
         if (st.viewMode === 'chat' && dom.input) dom.input.focus();
       }
