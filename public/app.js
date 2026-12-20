@@ -1358,6 +1358,15 @@ function renderAnnotatedEssay() {
   els.annotatedContainer.classList.toggle('hide-highlights', state.hideHighlights);
 
   if (!ev || !ev.paragraphs || !ev.paragraphs.length) {
+    if (state.currentEssay && state.currentEssay.trim()) {
+      els.annotatedEssay.innerHTML = state.currentEssay
+        .replace(/\r\n/g, '\n')
+        .split(/\n+/)
+        .filter((p) => p.trim())
+        .map((p) => `<p class="essay-para">${escapeHtml(p)}</p>`)
+        .join('');
+      return;
+    }
     els.annotatedEssay.innerHTML =
       '<p class="crit-summary">Chưa có nội dung bài viết. Chuyển sang tab Viết bài để nhập nội dung.</p>';
     return;
@@ -2089,7 +2098,8 @@ function getLatestEvaluationSummary() {
   };
 }
 
-async function runEvaluate(saveHistory = true) {
+async function runEvaluate(saveHistory = true, options = {}) {
+  const { historyIdToBackfill = null, preserveEditMode = false } = options;
   const liveText = els.essayInput.value;
   state.currentEssay = liveText;
 
@@ -2163,14 +2173,17 @@ async function runEvaluate(saveHistory = true) {
         prompt: normalized.meta?.prompt || state.currentPrompt,
         essayText: liveText,
         wordCount: normalized.meta?.wordCount || countWords(liveText),
-        scores: normalized.scores
+        scores: normalized.scores,
+        evaluation: normalized
       });
+    } else if (historyIdToBackfill) {
+      backfillHistoryEvaluationLocal(historyIdToBackfill, normalized);
     }
     // If essay has 0 inline errors, open unified "Chi tiết" immediately so full 4-criteria analysis is visible right away
     state.activeReportView = normalized.annotations.length > 0 ? 'annotations' : 'details';
     closePopover();
     markDirty(false);
-    setViewMode(false);
+    setViewMode(Boolean(preserveEditMode));
     renderAnnotatedEssay();
     renderReport(true);
     updateWordStatus();
@@ -2194,22 +2207,155 @@ function readLocalHistory() {
 }
 
 function writeLocalHistory(items) {
+  const trimmed = (items || []).slice(0, 25);
   try {
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify((items || []).slice(0, 25)));
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+    return;
   } catch {
-    // Ignore storage quota errors safely
+    // Quota fallback 1: keep full evaluation snapshot only on the 8 most recent entries
+  }
+  try {
+    const compact = trimmed.map((item, idx) =>
+      idx < 8 ? item : { ...item, evaluation: undefined }
+    );
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(compact));
+    return;
+  } catch {
+    // Quota fallback 2: keep lightweight metadata + full essayText for up to 15 entries
+  }
+  try {
+    const minimal = trimmed.slice(0, 15).map((item) => ({ ...item, evaluation: undefined }));
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(minimal));
+  } catch {
+    // Ignore if storage is completely unavailable
   }
 }
 
 function saveHistoryItemLocal(entry) {
   const list = readLocalHistory();
-  list.unshift(entry);
-  writeLocalHistory(list.slice(0, 25));
+  const normEssay = String(entry.essayText || '').trim();
+  const normPrompt = String(entry.prompt || '').trim();
+  const deduped = list.filter(
+    (item) =>
+      !(
+        item &&
+        item.taskType === entry.taskType &&
+        String(item.prompt || '').trim() === normPrompt &&
+        String(item.essayText || '').trim() === normEssay
+      )
+  );
+  deduped.unshift(entry);
+  writeLocalHistory(deduped.slice(0, 25));
+}
+
+function backfillHistoryEvaluationLocal(id, evaluation) {
+  if (!id || !evaluation) return;
+  const list = readLocalHistory();
+  let changed = false;
+  const updated = list.map((item) => {
+    if (String(item.id) === String(id)) {
+      changed = true;
+      return { ...item, scores: evaluation.scores || item.scores, evaluation };
+    }
+    return item;
+  });
+  if (changed) writeLocalHistory(updated);
 }
 
 function deleteHistoryItemLocal(id) {
-  const list = readLocalHistory().filter((item) => item.id !== id);
+  const list = readLocalHistory().filter((item) => String(item.id) !== String(id));
   writeLocalHistory(list);
+}
+
+function formatHistoryDateTime(iso) {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const datePart = d.toLocaleDateString('vi-VN');
+    const timePart = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return `${timePart} · ${datePart}`;
+  } catch {
+    return '';
+  }
+}
+
+function getHistoryEssayText(item) {
+  return String(item?.essayText ?? item?.essay ?? item?.text ?? '');
+}
+
+function restoreHistoryItem(item) {
+  if (!item) return;
+  const essayText = getHistoryEssayText(item);
+  state.taskType = item.taskType === 'task1' ? 'task1' : 'task2';
+  state.currentPrompt = String(item.prompt || '').trim();
+  state.currentTask1SubType = item.task1SubType || '';
+
+  const matchPrompt =
+    state.taskType === 'task1'
+      ? state.task1Prompts.find((p) => p.id === item.task1PromptId || p.prompt === state.currentPrompt)
+      : state.task2Prompts.find((p) => p.prompt === state.currentPrompt);
+  state.currentPromptId = matchPrompt ? matchPrompt.id : '';
+
+  state.currentEssay = essayText;
+  state.isSampleText = false;
+  state.visualCollapsed = false;
+
+  els.promptDisplay.textContent = state.currentPrompt;
+  els.promptInput.value = state.currentPrompt;
+  els.promptDisplay.classList.remove('hidden');
+  els.promptInput.classList.add('hidden');
+  els.editPromptToggle.textContent = 'Sửa đề';
+  els.essayInput.value = state.currentEssay;
+
+  syncTaskUI();
+  closePopover();
+  closeAllOverlays();
+
+  if (!essayText.trim()) {
+    state.evaluation = null;
+    state.evaluatedEssaySnapshot = '';
+    markDirty(false);
+    setViewMode(true);
+    renderEmptyReport();
+    updateWordStatus();
+    els.wordStatusDot.className = 'status-dot dot-warn';
+    els.wordStatusText.textContent = 'Bản lưu lịch sử này không có nội dung bài viết.';
+    return;
+  }
+
+  // Instant 0ms restore if full evaluation snapshot is saved on the history item or in client cache
+  const cacheKey = buildClientEvalCacheKey({
+    taskType: state.taskType,
+    task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+    prompt: state.currentPrompt,
+    essayText
+  });
+  const savedEval =
+    (item.evaluation && Number(item.evaluation.schemaVersion || 0) >= 4 ? item.evaluation : null) ||
+    readCachedEvaluation(cacheKey);
+
+  if (savedEval) {
+    const normalized = normalizeEvaluationPayload(savedEval);
+    state.evaluation = normalized;
+    state.evaluatedEssaySnapshot = essayText;
+    state.criterionFilter = 'all';
+    state.activeReportView = normalized.annotations.length > 0 ? 'annotations' : 'details';
+    markDirty(false);
+    setViewMode(true);
+    renderAnnotatedEssay();
+    renderReport(true);
+    updateWordStatus();
+    if (agentController) agentController.notifyEvaluationUpdated(normalized);
+    return;
+  }
+
+  // Legacy history entry without saved snapshot: show restored essay immediately in editor while re-evaluating
+  state.evaluation = null;
+  state.evaluatedEssaySnapshot = '';
+  setViewMode(true);
+  renderEmptyReport();
+  updateWordStatus();
+  runEvaluate(false, { historyIdToBackfill: item.id, preserveEditMode: true });
 }
 
 async function openHistoryDrawer() {
@@ -2238,45 +2384,33 @@ async function openHistoryDrawer() {
   }
 
   els.historyList.innerHTML = list
-    .map(
-      (item) => `
+    .map((item) => {
+      const text = getHistoryEssayText(item).trim();
+      const wc = Number(item.wordCount) || countWords(text);
+      const excerpt = text
+        ? text.replace(/\s+/g, ' ').slice(0, 140) + (text.replace(/\s+/g, ' ').length > 140 ? '...' : '')
+        : '(Không có nội dung bài viết)';
+      return `
       <div class="history-item">
         <div class="history-top">
-          <span class="history-band">${item.taskType === 'task1' ? 'Task 1' : 'Task 2'} · Band ${Number(item.scores?.overall || 0).toFixed(1)}</span>
-          <span class="history-date">${new Date(item.createdAt).toLocaleDateString('vi-VN')}</span>
+          <span class="history-band">${item.taskType === 'task1' ? 'Task 1' : 'Task 2'} · Band ${Number(item.scores?.overall || 0).toFixed(1)} · ${wc} từ</span>
+          <span class="history-date">${escapeHtml(formatHistoryDateTime(item.createdAt))}</span>
         </div>
-        <p class="history-prompt">${escapeHtml(item.prompt)}</p>
+        <p class="history-prompt">${escapeHtml(item.prompt || 'Chưa nhập đề bài')}</p>
+        <p class="history-excerpt">${escapeHtml(excerpt)}</p>
         <div class="history-actions">
-          <button class="btn btn-secondary btn-sm load-hist-btn" data-id="${item.id}" type="button">Mở lại</button>
-          <button class="btn-text del-hist-btn" data-id="${item.id}" type="button">Xóa</button>
+          <button class="btn btn-secondary btn-sm load-hist-btn" data-id="${escapeHtml(item.id)}" type="button">Mở lại</button>
+          <button class="btn-text del-hist-btn" data-id="${escapeHtml(item.id)}" type="button">Xóa</button>
         </div>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 
   els.historyList.querySelectorAll('.load-hist-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const item = list.find((x) => x.id === btn.dataset.id);
-      if (!item) return;
-      state.taskType = item.taskType === 'task1' ? 'task1' : 'task2';
-      state.currentPrompt = item.prompt || '';
-      state.currentTask1SubType = item.task1SubType || '';
-
-      const matchPrompt =
-        state.taskType === 'task1'
-          ? state.task1Prompts.find((p) => p.id === item.task1PromptId || p.prompt === state.currentPrompt)
-          : state.task2Prompts.find((p) => p.prompt === state.currentPrompt);
-      state.currentPromptId = matchPrompt ? matchPrompt.id : '';
-
-      state.currentEssay = item.essayText || '';
-      state.isSampleText = false;
-      els.promptDisplay.textContent = state.currentPrompt;
-      els.promptInput.value = state.currentPrompt;
-      els.essayInput.value = state.currentEssay;
-      syncTaskUI();
-      closeAllOverlays();
-      runEvaluate(false);
+      const item = list.find((x) => String(x.id) === String(btn.dataset.id));
+      restoreHistoryItem(item);
     });
   });
 
@@ -2616,13 +2750,28 @@ function handleAgentEvaluationSync(rawEval) {
   const liveText = els.essayInput.value;
   state.evaluation = normalized;
   state.evaluatedEssaySnapshot = liveText;
+  const task1PromptId = state.taskType === 'task1' ? state.currentPromptId : '';
   const cacheKey = buildClientEvalCacheKey({
     taskType: state.taskType,
-    task1PromptId: state.taskType === 'task1' ? state.currentPromptId : '',
+    task1PromptId,
     prompt: state.currentPrompt,
     essayText: liveText
   });
   writeCachedEvaluation(cacheKey, normalized);
+  if (liveText.trim()) {
+    saveHistoryItemLocal({
+      id: `eval_${Date.now()}`,
+      createdAt: normalized.meta?.evaluatedAt || new Date().toISOString(),
+      taskType: state.taskType,
+      task1PromptId,
+      task1SubType: state.currentTask1SubType,
+      prompt: normalized.meta?.prompt || state.currentPrompt,
+      essayText: liveText,
+      wordCount: normalized.meta?.wordCount || countWords(liveText),
+      scores: normalized.scores,
+      evaluation: normalized
+    });
+  }
   markDirty(false);
   renderAnnotatedEssay();
   renderReport(true);

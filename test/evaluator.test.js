@@ -477,6 +477,9 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.equal(appJsText.includes('Máy chủ nền đang chạy'), false, 'Legacy server alert must be completely removed');
     assert.equal(appJsText.includes('Điểm yếu cốt lõi'), false, 'Must use "Điểm yếu" without "cốt lõi"');
     assert.ok(appJsText.includes('Nên cải thiện'));
+    assert.ok(appJsText.includes('restoreHistoryItem'), 'History drawer must support instant essay & report restore');
+    assert.ok(appJsText.includes('history-excerpt'), 'History drawer must show saved essay excerpt preview');
+    assert.ok(appJsText.includes('backfillHistoryEvaluationLocal'), 'Legacy history entries must backfill evaluation snapshot on restore');
 
     // Shared universal browser engine scripts are served cleanly
     const pbJsRes = await fetch(`${baseUrl}/engine/promptBank.js`);
