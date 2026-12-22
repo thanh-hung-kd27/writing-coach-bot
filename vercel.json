@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
+  "redirects": [
+    { "source": "/playbook", "destination": "/playbook.html", "permanent": false },
+    { "source": "/playbook.", "destination": "/playbook.html", "permanent": false },
+    { "source": "/playbook.html.", "destination": "/playbook.html", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
