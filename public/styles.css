@@ -2916,6 +2916,52 @@ body {
   gap: 6px;
 }
 
+.topbar-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.agent-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.agent-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.agent-md-table th,
+.agent-md-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.agent-md-table th:last-child,
+.agent-md-table td:last-child {
+  border-right: none;
+}
+
+.agent-md-table tr:last-child td {
+  border-bottom: none;
+}
+
+.agent-md-table th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
 .agent-sync-divider {
   display: flex;
   align-items: center;

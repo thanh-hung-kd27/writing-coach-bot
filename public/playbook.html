@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Writing Coach Playbook &amp; Phòng Thí Nghiệm — Đề tài 2</title>
+  <link rel="stylesheet" href="/styles.css?v=22" />
+  <link rel="stylesheet" href="/playbook.css?v=22" />
+</head>
+
+<body class="pb-body">
+  <div class="pb-page">
+    <header class="pb-topbar">
+      <div class="topbar-left">
+        <span class="brand-name">Writing Coach Playbook</span>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <span class="pb-eyebrow" style="text-transform:none;letter-spacing:0">Đề tài 2 · Luyện viết tiếng Anh B1–B2 &amp; IELTS</span>
+      </div>
+      <div class="topbar-right">
+        <a class="btn btn-secondary topbar-link" href="/">Quay lại trình chấm bài</a>
+        <a class="btn btn-primary topbar-link" href="/?tab=agent&amp;agent=builtin-coach-c">Mở Writing Coach (Chế độ C)</a>
+      </div>
+    </header>
+
+    <main class="pb-main">
+      <!-- HERO -->
+      <section class="pb-hero">
+        <span class="pb-eyebrow">Học phần AI, Blockchain và Ứng dụng · Lớp Ngôn ngữ Anh</span>
+        <h1 class="pb-title">Playbook Huấn Luyện Viết Tiếng Anh (Writing Coach Agent)</h1>
+        <p class="pb-lead">
+          Website đóng gói chính thức của <strong>Đề tài 2</strong>: thiết kế AI Agent đóng vai huấn luyện viên viết tiếng Anh (<strong>Chế độ C — gợi ý, không viết hộ</strong>), đối chứng thực nghiệm có kiểm soát với AI dùng thông thường (Chế độ A &amp; B), đo mật độ lỗi trên 100 từ, tỷ lệ chép nguyên văn và đánh giá chấm mù độc lập.
+        </p>
+        <div class="pb-hero-actions">
+          <a class="btn btn-primary btn-sm" href="/?tab=agent&amp;agent=builtin-coach-c">Dùng ngay Writing Coach (Chế độ C)</a>
+          <a class="btn btn-secondary btn-sm" href="/?tab=agent&amp;agent=builtin-mode-a">Chạy Đối chứng · Chế độ A</a>
+          <a class="btn btn-secondary btn-sm" href="/?tab=agent&amp;agent=builtin-mode-b">Chạy Đối chứng · Chế độ B</a>
+        </div>
+      </section>
+
+      <!-- NAVIGATION TABS -->
+      <nav class="pb-tabs" role="tablist" aria-label="Các mục Playbook">
+        <button class="pb-tab active" data-pb-tab="playbook" role="tab" aria-selected="true" type="button">1. Playbook &amp; Phiên bản v1→v3</button>
+        <button class="pb-tab" data-pb-tab="lab" role="tab" aria-selected="false" type="button">2. Phòng Thí nghiệm &amp; Công cụ Đo</button>
+        <button class="pb-tab" data-pb-tab="design" role="tab" aria-selected="false" type="button">3. Thiết kế Xoay vòng &amp; Nhật ký AI</button>
+      </nav>
+
+      <!-- TAB 1: PLAYBOOK -->
+      <section class="pb-panel" id="pbPanelPlaybook">
+        <!-- 3 Modes comparison -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Câu hỏi nghiên cứu &amp; Ba chế độ so sánh</h2>
+              <p class="pb-sub">“Writing Coach Agent (Chế độ C — không viết hộ) có giúp sinh viên giảm lỗi viết thực chất và duy trì ở bài chuyển giao tốt hơn AI thông thường (Chế độ A, B) không?”</p>
+            </div>
+          </div>
+          <div class="pb-grid-3">
+            <div class="pb-card">
+              <span class="pb-card-tag">Đối chứng 1</span>
+              <h3>Chế độ A · Chỉ sửa lỗi</h3>
+              <p>AI trả về trực tiếp bản tiếng Anh đã sửa sạch lỗi, không giải thích dài và không hỏi người học.</p>
+              <ul>
+                <li>Ưu điểm: Nhanh, văn bản sau sửa gọn.</li>
+                <li>Rủi ro: Sinh viên dễ chép nguyên bản sửa mà không hiểu nguyên nhân sai.</li>
+              </ul>
+              <div class="pb-card-foot">
+                <a class="btn btn-secondary btn-sm topbar-link" href="/?tab=agent&amp;agent=builtin-mode-a">Mở Chế độ A →</a>
+              </div>
+            </div>
+
+            <div class="pb-card">
+              <span class="pb-card-tag">Đối chứng 2</span>
+              <h3>Chế độ B · Giải thích + Viết lại</h3>
+              <p>AI liệt kê lỗi, giải thích ngắn bằng tiếng Việt và gợi ý sẵn bản viết lại hoàn chỉnh.</p>
+              <ul>
+                <li>Ưu điểm: Có lời giải thích tham khảo.</li>
+                <li>Rủi ro: Tỷ lệ chép cụm AI gợi ý vẫn có thể cao nếu người học lạm dụng bản mẫu.</li>
+              </ul>
+              <div class="pb-card-foot">
+                <a class="btn btn-secondary btn-sm topbar-link" href="/?tab=agent&amp;agent=builtin-mode-b">Mở Chế độ B →</a>
+              </div>
+            </div>
+
+            <div class="pb-card pb-card-accent">
+              <span class="pb-card-tag">Agent nhóm tự xây · v3</span>
+              <h3>Chế độ C · Writing Coach (Không viết hộ)</h3>
+              <p>Cài luật sư phạm nghiêm ngặt: chọn tối đa 5 lỗi trọng tâm, gắn 4 nhãn chuẩn và hỏi sinh viên tự sửa trước.</p>
+              <ul>
+                <li>4 nhãn: <code>grammar</code>, <code>vocabulary</code>, <code>cohesion</code>, <code>naturalness</code>.</li>
+                <li>Chỉ đưa đáp án sau khi sinh viên tự sửa; chấm thang 1–5 + 1 lời khuyên.</li>
+              </ul>
+              <div class="pb-card-foot">
+                <a class="btn btn-primary btn-sm topbar-link" href="/?tab=agent&amp;agent=builtin-coach-c">Mở Chế độ C →</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5-Step usage guide -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Quy trình luyện viết 5 bước với Writing Coach</h2>
+              <p class="pb-sub">Áp dụng cho mỗi bài viết 120–150 từ (trình độ B1–B2) hoặc đoạn văn IELTS Writing.</p>
+            </div>
+          </div>
+          <div class="pb-steps">
+            <div class="pb-step">
+              <span class="pb-step-num">BƯỚC 1</span>
+              <h4>Tự viết bài gốc</h4>
+              <p>Chọn chủ đề và tự viết 120–150 từ hoàn chỉnh không dùng AI dịch hộ hay viết hộ.</p>
+            </div>
+            <div class="pb-step">
+              <span class="pb-step-num">BƯỚC 2</span>
+              <h4>Gửi Chế độ C</h4>
+              <p>Mở tab AI Agent, chọn <strong>Writing Coach · Chế độ C</strong> và gửi yêu cầu phân tích bài.</p>
+            </div>
+            <div class="pb-step">
+              <span class="pb-step-num">BƯỚC 3</span>
+              <h4>Đọc 5 lỗi trọng tâm</h4>
+              <p>Xem bảng tối đa 5 lỗi gắn 4 nhãn kèm giải thích ngắn bằng tiếng Việt (chưa có đáp án).</p>
+            </div>
+            <div class="pb-step">
+              <span class="pb-step-num">BƯỚC 4</span>
+              <h4>Tự sửa trước rồi đối chiếu</h4>
+              <p>Trả lời từng câu hỏi “Em thử sửa câu này thế nào?” rồi mới đối chiếu đáp án gợi ý của Coach.</p>
+            </div>
+            <div class="pb-step">
+              <span class="pb-step-num">BƯỚC 5</span>
+              <h4>Bài chuyển giao</h4>
+              <p>Sau 1–2 tuần, viết bài chủ đề mới hoàn toàn không dùng AI để kiểm chứng mức độ tiếp thu thật.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Version evolution v1 -> v2 -> v3 -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Quá trình cải tiến Agent qua 3 phiên bản (v1 → v2 → v3)</h2>
+              <p class="pb-sub">Mỗi lần nâng cấp xuất phát từ lỗi quan sát trực tiếp khi chạy thử nghiệm thực tế.</p>
+            </div>
+          </div>
+
+          <div class="pb-table-wrap">
+            <table class="pb-table">
+              <thead>
+                <tr>
+                  <th style="width:72px">Bản</th>
+                  <th style="width:24%">Nhóm thay đổi gì</th>
+                  <th style="width:26%">Lỗi phát hiện ở bản trước</th>
+                  <th>Kết quả sau khi sửa</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>v1</strong></td>
+                  <td>Prompt khởi đầu đóng vai gia sư tiếng Anh B1–B2, yêu cầu nhận xét lỗi và góp ý bài viết.</td>
+                  <td>Bản nền đầu tiên chưa có ràng buộc cấm viết lại và chưa giới hạn số lượng lỗi.</td>
+                  <td>Agent thường tự viết lại trọn câu hoặc cả đoạn văn mẫu ngay ở lượt đầu; liệt kê 10–14 lỗi vụn khiến sinh viên bị quá tải và dễ chép lại.</td>
+                </tr>
+                <tr>
+                  <td><strong>v2</strong></td>
+                  <td>Bổ sung luật cứng “KHÔNG viết lại câu/bài ở lượt 1”, gắn đủ 4 nhãn lỗi chuẩn (<code>grammar / vocabulary / cohesion / naturalness</code>) và câu hỏi dẫn dắt tự sửa.</td>
+                  <td>v1 làm hộ bài viết, không phân loại nhóm lỗi hệ thống khiến khó đếm lỗi/100 từ theo từng loại.</td>
+                  <td>Agent dừng viết hộ và bắt đầu hỏi sinh viên tự sửa, nhưng vẫn liệt kê quá nhiều lỗi (7–9 lỗi/bài) và đôi khi tự đoán nghĩa câu tối nghĩa thay vì hỏi lại.</td>
+                </tr>
+                <tr>
+                  <td><strong>v3</strong></td>
+                  <td>Giới hạn cứng <strong>tối đa 5 lỗi quan trọng nhất/lượt</strong>, định dạng bảng 4 cột, thêm luật “không chắc thì nói không chắc”, thang chấm 1–5 (4 tiêu chí), 1 lời khuyên và bước tự kiểm tra cuối lượt.</td>
+                  <td>v2 gây rối thông tin khi bài có nhiều lỗi, chưa chuẩn hóa định dạng đối chiếu để đo lường và chấm mù.</td>
+                  <td>Ổn định, ngắn gọn, buộc người học chủ động tư duy sửa câu trước khi xem đáp án; giữ công cụ trong hệ thống chỉ gồm tra lỗi (tắt quyền tự viết lại bài). Dùng bản v3 chạy thí nghiệm chính thức.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pb-row-actions">
+            <button class="subpill active pb-prompt-tab" data-prompt-ver="v3" type="button">Prompt v3 (Chính thức)</button>
+            <button class="subpill pb-prompt-tab" data-prompt-ver="v2" type="button">Prompt v2</button>
+            <button class="subpill pb-prompt-tab" data-prompt-ver="v1" type="button">Prompt v1</button>
+            <button class="subpill pb-prompt-tab" data-prompt-ver="modeA" type="button">Đối chứng · Chế độ A</button>
+            <button class="subpill pb-prompt-tab" data-prompt-ver="modeB" type="button">Đối chứng · Chế độ B</button>
+            <button id="copyPromptBtn" class="btn btn-secondary btn-sm" type="button" style="margin-left:auto">Sao chép Prompt</button>
+            <span id="copyPromptFeedback" class="pb-inline-note hidden">Đã sao chép</span>
+          </div>
+          <pre id="promptPreviewBox" class="pb-prompt-box"></pre>
+        </div>
+
+        <!-- Do / Don't -->
+        <div class="pb-section">
+          <h2 class="pb-h2">Nguyên tắc Nên / Không nên khi luyện viết với AI</h2>
+          <div class="pb-grid-2">
+            <div class="pb-card">
+              <h3>Nên làm (Do)</h3>
+              <ul class="pb-do-list">
+                <li><strong>Tự viết trọn vẹn bài nháp trước:</strong> Đảm bảo ý tưởng và diễn đạt ban đầu xuất phát từ năng lực thật của bản thân.</li>
+                <li><strong>Tự sửa từng câu trước khi xem đáp án:</strong> Ghi rõ lý do sửa mỗi lỗi (chia động từ, mạo từ, collocation hay từ nối).</li>
+                <li><strong>Ưu tiên sửa lỗi hệ thống lặp lại:</strong> Tập trung 5 lỗi quan trọng nhất mỗi lượt thay vì cố sửa hết mọi lỗi nhỏ cùng lúc.</li>
+                <li><strong>Kiểm chứng lại sau 1–2 tuần:</strong> Viết bài chuyển giao không dùng AI và đo lại mật độ lỗi/100 từ.</li>
+                <li><strong>Ghi nhật ký AI trung thực:</strong> Lưu rõ chỗ AI góp ý chưa hợp lý hoặc hiểu sai ý gốc để tự quyết định bác bỏ.</li>
+              </ul>
+            </div>
+            <div class="pb-card">
+              <h3>Không nên làm (Don't)</h3>
+              <ul class="pb-dont-list">
+                <li><strong>Không nhờ AI viết hộ từ đầu hoặc dịch nguyên bài tiếng Việt:</strong> Làm mất hoàn toàn giá trị luyện kỹ năng viết L2.</li>
+                <li><strong>Không chép nguyên cụm từ AI gợi ý mà chưa hiểu sắc thái:</strong> Dễ tạo câu gượng ép (forced vocabulary) và không nhớ khi đi thi thật.</li>
+                <li><strong>Không thử cả 3 chế độ A/B/C trên cùng một bài viết:</strong> Lần sửa đầu đã tạo hiệu ứng học, làm sai lệch kết quả so sánh.</li>
+                <li><strong>Không tự chấm bài của chính mình rồi kết luận khách quan:</strong> Bắt buộc nhờ tối thiểu 2 người ngoài nhóm chấm mù theo mã.</li>
+                <li><strong>Không suy diễn “có ý nghĩa thống kê” với mẫu 4–5 người:</strong> Chỉ trình bày thống kê mô tả (trung bình, khoảng min–max, xu hướng).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: EXPERIMENT LAB TOOLS -->
+      <section class="pb-panel hidden" id="pbPanelLab">
+        <!-- Tool 1: Error per 100 words calculator -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Công cụ 1 · Tính Số lỗi / 100 từ theo 4 nhãn ở 3 mốc</h2>
+              <p class="pb-sub">Công thức chuẩn: <code>Số lỗi ÷ Số từ × 100</code>. Điền số từ và số lỗi đếm được ở Bài gốc, Bản sau chỉnh sửa và Bài chuyển giao (sau 1–2 tuần, không dùng AI).</p>
+            </div>
+            <div class="pb-row-actions">
+              <button id="copyErrTableBtn" class="btn btn-secondary btn-sm" type="button">Sao chép bảng Markdown</button>
+              <span id="errCopyFeedback" class="pb-inline-note hidden">Đã sao chép bảng</span>
+            </div>
+          </div>
+
+          <div class="pb-table-wrap">
+            <table class="pb-table" id="errDensityTable">
+              <thead>
+                <tr>
+                  <th>Mốc thời điểm</th>
+                  <th>Số từ bài</th>
+                  <th>Grammar</th>
+                  <th>Vocabulary</th>
+                  <th>Cohesion</th>
+                  <th>Naturalness</th>
+                  <th>Tổng lỗi</th>
+                  <th>Lỗi / 100 từ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-stage="draft">
+                  <td><strong>1. Bài gốc (Trước AI)</strong></td>
+                  <td><input class="pb-num-input err-in" data-field="words" type="number" min="1" value="135" /></td>
+                  <td><input class="pb-num-input err-in" data-field="grammar" type="number" min="0" value="5" /></td>
+                  <td><input class="pb-num-input err-in" data-field="vocabulary" type="number" min="0" value="3" /></td>
+                  <td><input class="pb-num-input err-in" data-field="cohesion" type="number" min="0" value="2" /></td>
+                  <td><input class="pb-num-input err-in" data-field="naturalness" type="number" min="0" value="2" /></td>
+                  <td class="err-total-cell">12</td>
+                  <td class="err-rate-cell"><strong>8.89</strong></td>
+                </tr>
+                <tr data-stage="revised">
+                  <td><strong>2. Bản sau chỉnh sửa</strong></td>
+                  <td><input class="pb-num-input err-in" data-field="words" type="number" min="1" value="142" /></td>
+                  <td><input class="pb-num-input err-in" data-field="grammar" type="number" min="0" value="1" /></td>
+                  <td><input class="pb-num-input err-in" data-field="vocabulary" type="number" min="0" value="1" /></td>
+                  <td><input class="pb-num-input err-in" data-field="cohesion" type="number" min="0" value="1" /></td>
+                  <td><input class="pb-num-input err-in" data-field="naturalness" type="number" min="0" value="1" /></td>
+                  <td class="err-total-cell">4</td>
+                  <td class="err-rate-cell"><strong>2.82</strong></td>
+                </tr>
+                <tr data-stage="transfer">
+                  <td><strong>3. Bài chuyển giao (Không AI)</strong></td>
+                  <td><input class="pb-num-input err-in" data-field="words" type="number" min="1" value="138" /></td>
+                  <td><input class="pb-num-input err-in" data-field="grammar" type="number" min="0" value="2" /></td>
+                  <td><input class="pb-num-input err-in" data-field="vocabulary" type="number" min="0" value="2" /></td>
+                  <td><input class="pb-num-input err-in" data-field="cohesion" type="number" min="0" value="1" /></td>
+                  <td><input class="pb-num-input err-in" data-field="naturalness" type="number" min="0" value="1" /></td>
+                  <td class="err-total-cell">6</td>
+                  <td class="err-rate-cell"><strong>4.35</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pb-stat-strip" id="errSummaryStrip">
+            <div class="pb-stat">
+              <span class="pb-stat-label">Bài gốc (lỗi / 100 từ)</span>
+              <span class="pb-stat-val" id="statDraftRate">8.89</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Sau sửa (giảm so với gốc)</span>
+              <span class="pb-stat-val" id="statRevisedDelta">-68.3%</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Bài chuyển giao (giảm so với gốc)</span>
+              <span class="pb-stat-val" id="statTransferDelta">-51.1%</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Nhóm lỗi nhiều nhất ở bài gốc</span>
+              <span class="pb-stat-val" id="statTopCategory">Grammar</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tool 2: Verbatim Copy Rate calculator -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Công cụ 2 · Đo Tỷ lệ chép nguyên văn từ gợi ý AI (%)</h2>
+              <p class="pb-sub">Đo phần trăm các cụm từ liên tiếp (mặc định ≥ 3 từ) trong bản chỉnh sửa của sinh viên trùng nguyên văn với bản sửa/gợi ý mà AI đưa ra.</p>
+            </div>
+            <div class="pb-row-actions">
+              <label class="pb-label" for="ngramSelect">Ngưỡng cụm trùng:</label>
+              <select id="ngramSelect" class="pb-select" style="width:auto">
+                <option value="3" selected>Cụm ≥ 3 từ liên tiếp (Chuẩn)</option>
+                <option value="4">Cụm ≥ 4 từ liên tiếp (Nghiêm ngặt)</option>
+                <option value="2">Cụm ≥ 2 từ liên tiếp (Nhạy cao)</option>
+              </select>
+              <button id="calcCopyBtn" class="btn btn-primary btn-sm" type="button">Tính tỷ lệ chép</button>
+            </div>
+          </div>
+
+          <div class="pb-grid-2">
+            <label class="pb-field">
+              <span class="pb-label">Văn bản / gợi ý từ AI (Chế độ A, B hoặc C)</span>
+              <textarea id="aiSuggestInput" class="pb-textarea" placeholder="Dán câu/đoạn AI gợi ý hoặc sửa vào đây..."></textarea>
+            </label>
+            <label class="pb-field">
+              <span class="pb-label">Bản chỉnh sửa cuối cùng của sinh viên</span>
+              <textarea id="studentRevisedInput" class="pb-textarea" placeholder="Dán bản sinh viên đã chỉnh sửa sau khi xem AI vào đây..."></textarea>
+            </label>
+          </div>
+
+          <div class="pb-stat-strip">
+            <div class="pb-stat">
+              <span class="pb-stat-label">Tỷ lệ chép nguyên văn</span>
+              <span class="pb-stat-val" id="copyRateVal">0.0%</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Số từ thuộc cụm trùng AI</span>
+              <span class="pb-stat-val" id="copyWordsVal">0 / 0</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Số cụm trùng phát hiện</span>
+              <span class="pb-stat-val" id="copySpansVal">0 cụm</span>
+            </div>
+            <div class="pb-stat">
+              <span class="pb-stat-label">Mức độ tự chủ chỉnh sửa</span>
+              <span class="pb-stat-val" id="copyAutonomyVal">—</span>
+            </div>
+          </div>
+
+          <div id="copyHighlightBox" class="pb-copy-preview">Dán hai văn bản phía trên rồi nhấn <strong>Tính tỷ lệ chép</strong> để xem tỷ lệ phần trăm và các cụm trùng được đánh dấu.</div>
+        </div>
+
+        <!-- Tool 3: Blind Grading Code Generator -->
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Công cụ 3 · Trình tạo Mã Chấm mù (X01, X02...)</h2>
+              <p class="pb-sub">Nhập danh sách bài thí nghiệm của nhóm, hệ thống trộn ngẫu nhiên và tách riêng <strong>Bảng chấm mù ẩn danh</strong> (gửi ≥ 2 người chấm ngoài nhóm) với <strong>Bảng đối chiếu mã bí mật</strong> (nhóm giữ kín).</p>
+            </div>
+          </div>
+
+          <div class="pb-grid-3">
+            <label class="pb-field">
+              <span class="pb-label">Thành viên / Mã SV</span>
+              <input id="bgAuthor" class="pb-input" type="text" placeholder="Ví dụ: SV1 - Minh Anh" />
+            </label>
+            <label class="pb-field">
+              <span class="pb-label">Chế độ thử nghiệm</span>
+              <select id="bgMode" class="pb-select">
+                <option value="Chế độ A (Chỉ sửa lỗi)">Chế độ A (Chỉ sửa lỗi)</option>
+                <option value="Chế độ B (Giải thích + Viết lại)">Chế độ B (Giải thích + Viết lại)</option>
+                <option value="Chế độ C (Writing Coach)">Chế độ C (Writing Coach)</option>
+                <option value="Bài chuyển giao (Không AI)">Bài chuyển giao (Không AI)</option>
+              </select>
+            </label>
+            <label class="pb-field">
+              <span class="pb-label">Thời điểm</span>
+              <select id="bgStage" class="pb-select">
+                <option value="Bài gốc (Trước)">Bài gốc (Trước)</option>
+                <option value="Bản sau chỉnh sửa">Bản sau chỉnh sửa</option>
+                <option value="Chuyển giao (Sau 1–2 tuần)">Chuyển giao (Sau 1–2 tuần)</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="pb-field">
+            <span class="pb-label">Nội dung bài viết (120–150 từ)</span>
+            <textarea id="bgEssay" class="pb-textarea" placeholder="Dán bài viết tiếng Anh vào đây rồi nhấn Thêm vào danh sách mã hóa..."></textarea>
+          </label>
+
+          <div class="pb-row-actions">
+            <button id="bgAddBtn" class="btn btn-secondary btn-sm" type="button">Thêm bài vào danh sách</button>
+            <button id="bgShuffleBtn" class="btn btn-primary btn-sm" type="button">Trộn ngẫu nhiên &amp; Sinh mã X01...</button>
+            <button id="bgExportBlindCsvBtn" class="btn btn-secondary btn-sm" type="button">Tải CSV Bảng chấm mù</button>
+            <button id="bgExportKeyCsvBtn" class="btn btn-secondary btn-sm" type="button">Tải CSV Bảng đối chiếu mã</button>
+            <button id="bgClearBtn" class="btn-text" type="button" style="margin-left:auto">Xóa danh sách</button>
+          </div>
+
+          <div id="bgOutputArea" class="pb-grid-2">
+            <div>
+              <div class="pb-label" style="margin-bottom:6px">1. Bảng chấm mù (Gửi người chấm ngoài nhóm — ẩn tên &amp; chế độ)</div>
+              <div class="pb-table-wrap">
+                <table class="pb-table">
+                  <thead>
+                    <tr>
+                      <th>Mã</th>
+                      <th>Số từ</th>
+                      <th>Trích đoạn bài</th>
+                      <th>Ngữ pháp (1–5)</th>
+                      <th>Từ vựng (1–5)</th>
+                      <th>Mạch lạc (1–5)</th>
+                      <th>Tự nhiên (1–5)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bgBlindBody">
+                    <tr><td colspan="7" style="color:var(--ink-muted)">Chưa có bài nào. Thêm tối thiểu 2 bài rồi nhấn Trộn ngẫu nhiên.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <div class="pb-label" style="margin-bottom:6px">2. Bảng đối chiếu mã (Nhóm giữ kín đến khi chấm xong)</div>
+              <div class="pb-table-wrap">
+                <table class="pb-table">
+                  <thead>
+                    <tr>
+                      <th>Mã</th>
+                      <th>Thành viên</th>
+                      <th>Chế độ</th>
+                      <th>Trước / Sau</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bgKeyBody">
+                    <tr><td colspan="4" style="color:var(--ink-muted)">Chưa có dữ liệu đối chiếu.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DESIGN & LOGS -->
+      <section class="pb-panel hidden" id="pbPanelDesign">
+        <div class="pb-section">
+          <h2 class="pb-h2">Ma trận xoay vòng thứ tự A / B / C (Chống lệch thứ tự)</h2>
+          <p class="pb-sub">Mỗi thành viên viết 3 bài ở 3 chủ đề khác nhau (mỗi bài 120–150 từ), sau 1–2 tuần viết thêm Bài 4 chuyển giao hoàn toàn không dùng AI.</p>
+          <div class="pb-table-wrap">
+            <table class="pb-table">
+              <thead>
+                <tr>
+                  <th>Thành viên</th>
+                  <th>Bài 1 (Giữ từ giữa kỳ)</th>
+                  <th>Bài 2 (Chủ đề mới)</th>
+                  <th>Bài 3 (Chủ đề mới)</th>
+                  <th>Bài 4 · Chuyển giao (Sau 1–2 tuần)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Thành viên 1</strong></td>
+                  <td>Chế độ A (Chỉ sửa lỗi)</td>
+                  <td>Chế độ B (Giải thích + Viết lại)</td>
+                  <td>Chế độ C (Writing Coach)</td>
+                  <td>Tự viết không dùng AI</td>
+                </tr>
+                <tr>
+                  <td><strong>Thành viên 2</strong></td>
+                  <td>Chế độ B (Giải thích + Viết lại)</td>
+                  <td>Chế độ C (Writing Coach)</td>
+                  <td>Chế độ A (Chỉ sửa lỗi)</td>
+                  <td>Tự viết không dùng AI</td>
+                </tr>
+                <tr>
+                  <td><strong>Thành viên 3</strong></td>
+                  <td>Chế độ C (Writing Coach)</td>
+                  <td>Chế độ A (Chỉ sửa lỗi)</td>
+                  <td>Chế độ B (Giải thích + Viết lại)</td>
+                  <td>Tự viết không dùng AI</td>
+                </tr>
+                <tr>
+                  <td><strong>Thành viên 4</strong></td>
+                  <td>Chế độ A (Chỉ sửa lỗi)</td>
+                  <td>Chế độ C (Writing Coach)</td>
+                  <td>Chế độ B (Giải thích + Viết lại)</td>
+                  <td>Tự viết không dùng AI</td>
+                </tr>
+                <tr>
+                  <td><strong>Thành viên 5 (nếu có)</strong></td>
+                  <td>Chế độ B (Giải thích + Viết lại)</td>
+                  <td>Chế độ A (Chỉ sửa lỗi)</td>
+                  <td>Chế độ C (Writing Coach)</td>
+                  <td>Tự viết không dùng AI</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Bộ 4 chủ đề chuẩn thực nghiệm (120–150 từ · Trình độ B1–B2)</h2>
+              <p class="pb-sub">Độ khó đồng đều, gần gũi với sinh viên Ngôn ngữ Anh, tránh dùng lại 1 đề cho nhiều chế độ.</p>
+            </div>
+          </div>
+          <div class="pb-table-wrap">
+            <table class="pb-table">
+              <thead>
+                <tr>
+                  <th style="width:96px">Mã đề</th>
+                  <th>Đề bài tiếng Anh (120–150 từ)</th>
+                  <th style="width:22%">Dạng bài</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Bài 1</strong></td>
+                  <td>Nowadays, many university students spend too much time on social media. What problems does this cause, and what can students do to manage their time better?</td>
+                  <td>Problem &amp; Solution (Giữ từ giữa kỳ)</td>
+                </tr>
+                <tr>
+                  <td><strong>Bài 2</strong></td>
+                  <td>Some students prefer studying online from home, while others prefer attending classes on campus. Discuss both views and give your own opinion.</td>
+                  <td>Discussion &amp; Opinion</td>
+                </tr>
+                <tr>
+                  <td><strong>Bài 3</strong></td>
+                  <td>Taking a part-time job while studying at university has become increasingly common. Do the advantages of this trend outweigh the disadvantages?</td>
+                  <td>Advantages &amp; Disadvantages</td>
+                </tr>
+                <tr>
+                  <td><strong>Bài 4 (Chuyển giao)</strong></td>
+                  <td>Many young people today rely heavily on smartphones for both learning and entertainment. To what extent do you agree that smartphones do more harm than good for university students?</td>
+                  <td>Opinion · Tự viết KHÔNG dùng AI (sau 1–2 tuần)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="pb-section">
+          <div class="pb-section-head">
+            <div>
+              <h2 class="pb-h2">Mẫu Nhật ký sử dụng AI (Phụ lục A — Đủ 9 cột)</h2>
+              <p class="pb-sub">Nhấn sao chép để dán trực tiếp vào Word và điền đầy đủ cột kiểm chứng, chỉnh sửa/bác bỏ.</p>
+            </div>
+            <div class="pb-row-actions">
+              <button id="copyAiLogBtn" class="btn btn-secondary btn-sm" type="button">Sao chép mẫu Nhật ký AI</button>
+              <span id="aiLogFeedback" class="pb-inline-note hidden">Đã sao chép mẫu</span>
+            </div>
+          </div>
+          <pre id="aiLogTemplateBox" class="pb-prompt-box">| # | Ngày | Ai dùng | Công cụ / Phiên bản | Prompt | Kết quả AI (tóm tắt) | Cách kiểm chứng | Sửa / bác bỏ, lý do | AI tạo / Nhóm làm |
+|---|------|---------|---------------------|--------|----------------------|-----------------|---------------------|-------------------|
+| 1 | DD/MM/2026 | SV1 | Writing Coach Web (v1) | Thử prompt v1 với Bài 1 | AI viết lại cả đoạn thay SV | Đọc đối chiếu luật không viết hộ | Bác bỏ v1, thêm luật cấm viết hộ ở v2 | Nhóm đánh giá &amp; sửa |
+| 2 | DD/MM/2026 | SV2 | Writing Coach Web (v3) | Chấm Bài 2 ở Chế độ C | Chỉ ra 5 lỗi kèm câu hỏi tự sửa | Kiểm tra bằng từ điển Oxford &amp; SV tự sửa | Chấp nhận 4/5 góp ý, bác bỏ 1 gợi ý làm đổi ý gốc | SV tự sửa toàn bài |</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/playbook.js?v=22"></script>
+</body>
+
+</html>

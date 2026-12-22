@@ -122,6 +122,52 @@
         'Nên nhóm số liệu Body 1 và Body 2 như thế nào cho đề này?',
         'Kiểm tra bài viết xem có sai số liệu hay thiếu xu hướng chính không'
       ]
+    },
+    {
+      id: 'builtin-coach-c',
+      name: 'Writing Coach · Chế độ C (Không viết hộ)',
+      role: 'Huấn luyện viên viết B1–B2 · Gợi ý tối đa 5 lỗi, hỏi tự sửa trước',
+      builtin: true,
+      model: 'google/gemini-3.5-flash-lite',
+      language: 'vi-en',
+      instructions:
+        'Bạn là Writing Coach (Chế độ C — Không viết hộ) cho sinh viên B1–B2. Chọn tối đa 5 lỗi quan trọng nhất, gắn 4 nhãn (grammar / vocabulary / cohesion / naturalness), giải thích ngắn bằng tiếng Việt, KHÔNG viết lại câu/bài trước khi sinh viên tự sửa, hỏi "Em thử sửa câu này thế nào?" và chấm 4 tiêu chí thang 1–5 + 1 lời khuyên.',
+      enabledTools: ['explain_errors'],
+      starters: [
+        'Nhận xét bài đang viết theo Chế độ C (tối đa 5 lỗi, không viết hộ, hỏi mình tự sửa trước)',
+        'Đây là đoạn 130 từ của em, thầy/cô chỉ ra 5 lỗi quan trọng nhất và hỏi để em tự sửa',
+        'Em đã tự sửa lại các câu trên, thầy/cô kiểm tra bản sửa của em và đưa đáp án đối chiếu'
+      ]
+    },
+    {
+      id: 'builtin-mode-a',
+      name: 'Đối chứng · Chế độ A (Chỉ sửa lỗi)',
+      role: 'Thí nghiệm Đề tài 2 · AI thường chỉ sửa lỗi trực tiếp',
+      builtin: true,
+      model: 'google/gemini-3.5-flash-lite',
+      language: 'vi-en',
+      instructions:
+        'Chế độ A đối chứng: chỉ sửa trực tiếp các lỗi trong bài và trả về bản tiếng Anh đã sửa, không giải thích dài và không đặt câu hỏi dẫn dắt.',
+      enabledTools: ['explain_errors'],
+      starters: [
+        'Sửa lỗi trực tiếp cho bài viết hiện tại (Chế độ A — chỉ sửa lỗi)',
+        'Kiểm tra và trả về bản đã sửa lỗi cho đoạn văn này'
+      ]
+    },
+    {
+      id: 'builtin-mode-b',
+      name: 'Đối chứng · Chế độ B (Giải thích + Viết lại)',
+      role: 'Thí nghiệm Đề tài 2 · AI thường giải thích và viết lại bài',
+      builtin: true,
+      model: 'google/gemini-3.5-flash-lite',
+      language: 'vi-en',
+      instructions:
+        'Chế độ B đối chứng: chỉ ra lỗi, giải thích ngắn bằng tiếng Việt và gợi ý bản viết lại hoàn chỉnh.',
+      enabledTools: ['explain_errors', 'upgrade_vocabulary'],
+      starters: [
+        'Giải thích lỗi và gợi ý viết lại bài viết hiện tại (Chế độ B)',
+        'Chỉ ra lỗi trong đoạn văn này và viết lại phiên bản tự nhiên hơn'
+      ]
     }
   ];
 
@@ -194,6 +240,7 @@
     const out = [];
     let inUl = false;
     let inOl = false;
+    let tableRows = [];
 
     const closeLists = () => {
       if (inUl) {
@@ -206,12 +253,56 @@
       }
     };
 
+    const parseTableCells = (rowStr) =>
+      rowStr
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((c) => c.trim());
+
+    const isSeparatorRow = (rowStr) => /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(rowStr);
+
+    const flushTable = () => {
+      if (!tableRows.length) return;
+      const filtered = tableRows.filter((r) => !isSeparatorRow(r));
+      if (!filtered.length) {
+        tableRows = [];
+        return;
+      }
+      const hasHeader = tableRows.length >= 2 && isSeparatorRow(tableRows[1]);
+      let html = '<div class="agent-table-wrap"><table class="agent-md-table">';
+      if (hasHeader) {
+        const headers = parseTableCells(filtered[0]);
+        html += `<thead><tr>${headers.map((h) => `<th>${inlineFormat(h)}</th>`).join('')}</tr></thead>`;
+        const bodyRows = filtered.slice(1);
+        html += `<tbody>${bodyRows
+          .map((r) => `<tr>${parseTableCells(r).map((c) => `<td>${inlineFormat(c)}</td>`).join('')}</tr>`)
+          .join('')}</tbody>`;
+      } else {
+        html += `<tbody>${filtered
+          .map((r) => `<tr>${parseTableCells(r).map((c) => `<td>${inlineFormat(c)}</td>`).join('')}</tr>`)
+          .join('')}</tbody>`;
+      }
+      html += '</table></div>';
+      out.push(html);
+      tableRows = [];
+    };
+
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) {
         closeLists();
+        flushTable();
         continue;
       }
+
+      if (line.includes('|') && /^\|?.+\|.+\|?$/.test(line)) {
+        closeLists();
+        tableRows.push(line);
+        continue;
+      }
+
+      flushTable();
 
       if (/^#{1,4}\s+/.test(line)) {
         closeLists();
@@ -256,6 +347,7 @@
     }
 
     closeLists();
+    flushTable();
     return out.join('');
   }
 
@@ -1187,15 +1279,26 @@
     renderThread();
     hydrateCatalog();
 
-    return {
-      syncContext() {
-        renderContextStrip();
-      },
-      notifyEvaluationUpdated,
-      focusComposer() {
-        if (st.viewMode === 'chat' && dom.input) dom.input.focus();
-      }
-    };
+      return {
+        syncContext() {
+          renderContextStrip();
+        },
+        selectAgentById(agentId) {
+          const all = getAllAgents();
+          if (all.some((a) => a.id === agentId)) {
+            st.activeAgentId = agentId;
+            saveCustomAgents();
+            showView('chat');
+            renderAgentSelector();
+            renderContextStrip();
+            renderThread(true);
+          }
+        },
+        notifyEvaluationUpdated,
+        focusComposer() {
+          if (st.viewMode === 'chat' && dom.input) dom.input.focus();
+        }
+      };
   }
 
   global.IeltsAgentUI = { createAgentController };

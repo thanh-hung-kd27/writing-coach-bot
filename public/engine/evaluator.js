@@ -3737,6 +3737,7 @@ function evaluateEssay({ prompt = '', essayText = '', taskType = 'task2', task1P
         metrics: [
           { label: 'Lỗi hệ thống (Systemic)', value: `${gramSystemic.length}` },
           { label: 'Lỗi nhỏ (Slips)', value: `${gramSlips.length}` },
+          { label: 'Mật độ lỗi / 100 từ', value: `${errPer100}` },
           { label: 'Nhóm câu phức', value: `${distinctComplexTypes} / 5 nhóm` }
         ],
         deepAnalysis: grammarDeep

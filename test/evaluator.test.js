@@ -372,7 +372,29 @@ test('HTTP server serves radial gauges, theme/wallpaper customizer, exact export
     assert.ok(agentMeta.providers.some((p) => p.id === 'openai'));
     assert.ok(agentMeta.providers.some((p) => p.id === 'groq'));
     assert.equal(agentMeta.tools.length, 6);
-    assert.equal(agentMeta.defaultAgents.length, 3);
+    assert.equal(agentMeta.defaultAgents.length, 6);
+    const coachC = agentMeta.defaultAgents.find((a) => a.id === 'builtin-coach-c');
+    assert.ok(coachC, 'Mode C Writing Coach agent must be registered');
+    assert.ok(coachC.instructions.includes('TỐI ĐA 5 lỗi'));
+    assert.ok(coachC.instructions.includes('KHÔNG viết lại'));
+    assert.equal(coachC.enabledTools.includes('rewrite_phd_style'), false, 'Mode C must not have rewrite tool');
+    assert.ok(agentMeta.defaultAgents.some((a) => a.id === 'builtin-mode-a'));
+    assert.ok(agentMeta.defaultAgents.some((a) => a.id === 'builtin-mode-b'));
+
+    // Standalone Website Playbook & Experiment Lab page + assets serve cleanly
+    assert.ok(html.includes('href="/playbook.html"'));
+    const pbHtmlRes = await fetch(`${baseUrl}/playbook.html`);
+    assert.equal(pbHtmlRes.status, 200);
+    const pbHtml = await pbHtmlRes.text();
+    assert.ok(pbHtml.includes('id="errDensityTable"'));
+    assert.ok(pbHtml.includes('id="calcCopyBtn"'));
+    assert.ok(pbHtml.includes('id="bgShuffleBtn"'));
+    assert.ok(pbHtml.includes('builtin-coach-c'));
+    const playbookJsRes = await fetch(`${baseUrl}/playbook.js`);
+    assert.equal(playbookJsRes.status, 200);
+    const playbookCssRes = await fetch(`${baseUrl}/playbook.css`);
+    assert.equal(playbookCssRes.status, 200);
+    assert.ok(agentJsText.includes('agent-md-table'), 'Chat renderer must format Markdown coaching tables');
 
     // Unconnected test-connection returns structured validation error cleanly
     const testConnRes = await fetch(`${baseUrl}/api/agent`, {
@@ -626,7 +648,7 @@ test('Vercel serverless API handlers (/api/prompts, /api/evaluate, /api/export/d
   assert.equal(getRes.status, 200);
   const catalog = await getRes.json();
   assert.equal(catalog.tools.length, 6);
-  assert.equal(catalog.defaultAgents.length, 3);
+  assert.equal(catalog.defaultAgents.length, 6);
 
   const postReq = new Request('http://localhost/api/agent', {
     method: 'POST',

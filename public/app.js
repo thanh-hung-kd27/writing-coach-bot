@@ -2841,6 +2841,23 @@ async function init() {
     }
     syncTaskUI();
     clearEssay();
+
+    // Support direct deep links from Website Playbook (e.g. /?tab=agent&agent=builtin-coach-c)
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const reqTab = qs.get('tab');
+      const reqAgent = qs.get('agent');
+      if (reqTab === 'agent') {
+        state.activeReportView = 'agent';
+        syncReportTabVisibility();
+        if (reqAgent && agentController && typeof agentController.selectAgentById === 'function') {
+          agentController.selectAgentById(reqAgent);
+        }
+        agentController?.focusComposer();
+      }
+    } catch {
+      // Ignore invalid query string
+    }
   } catch (err) {
     console.error(err);
     renderEmptyReport();
